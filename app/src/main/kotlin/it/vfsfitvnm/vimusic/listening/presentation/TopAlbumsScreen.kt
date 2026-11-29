@@ -4,6 +4,9 @@ import androidx.compose.animation.ExperimentalAnimationApi
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -64,7 +67,6 @@ fun TopAlbumsScreen(
     val (colorPalette, typography, thumbnailShape) = LocalAppearance.current
 
     var periodType by rememberSaveable { mutableStateOf(ListeningPeriodType.AllTime) }
-    var showPeriodDialog by rememberSaveable { mutableStateOf(false) }
 
     var entries by persistList<TopAlbumEntry>("listening/topAlbums")
 
@@ -74,20 +76,6 @@ fun TopAlbumsScreen(
         ListeningStatsRepository.topAlbums(periodFor(periodType, zone), limit = 50).collect { entries = it }
     }
 
-    if (showPeriodDialog) {
-        ValueSelectorDialog(
-            onDismiss = { showPeriodDialog = false },
-            title = "Period",
-            selectedValue = periodType,
-            values = listOf(
-                ListeningPeriodType.Month,
-                ListeningPeriodType.Year,
-                ListeningPeriodType.AllTime
-            ),
-            onValueSelected = { periodType = it },
-            valueText = { it.label }
-        )
-    }
 
     LazyColumn(
         contentPadding = LocalPlayerAwareWindowInsets.current
@@ -98,17 +86,11 @@ fun TopAlbumsScreen(
             .fillMaxSize()
     ) {
         item(key = "header", contentType = 0) {
-            Header(
-                title = "Top Albums",
-                modifier = Modifier.padding(end = 16.dp)
-            ) {
-                HeaderIconButton(
-                    icon = R.drawable.time,
-                    color = colorPalette.text,
-                    onClick = { showPeriodDialog = true }
-                )
-            }
+            InsightHeader("Top Albums") {
+                }
         }
+
+        item(key = "period") { InsightRankingPeriod(periodType) { periodType = it } }
 
         if (entries.isEmpty()) {
             item(key = "empty", contentType = 1) {
@@ -120,71 +102,25 @@ fun TopAlbumsScreen(
                 }
             }
         } else {
-            itemsIndexed(
-                items = entries,
-                key = { _, entry -> entry.albumId }
-            ) { index, entry ->
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(12.dp),
-                    modifier = Modifier
-                        .padding(horizontal = 16.dp, vertical = 8.dp)
-                        .fillMaxSize()
-                        .clickable { onAlbumClick(entry.albumId) }
-                ) {
-                    BasicText(
-                        text = (index + 1).toString(),
-                        style = typography.m.semiBold,
-                        maxLines = 1,
-                        overflow = TextOverflow.Clip
-                    )
-
-                    Box(
-                        modifier = Modifier
-                            .size(Dimensions.thumbnails.song)
-                            .clip(thumbnailShape)
-                            .background(colorPalette.background1)
-                    ) {
-                        AsyncImage(
-                            model = entry.thumbnailUrl?.thumbnail(Dimensions.thumbnails.song.px),
-                            contentDescription = null,
-                            contentScale = ContentScale.Crop
-                        )
+            items(entries.chunked(2), key = { it.first().albumId }) { pair ->
+                val start = entries.indexOf(pair.first())
+                Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 5.dp),
+                    horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    pair.forEachIndexed { offset, entry ->
+                        Column(Modifier.weight(1f).clip(RoundedCornerShape(16.dp))
+                            .background(colorPalette.background1).clickable { onAlbumClick(entry.albumId) }.padding(8.dp),
+                            verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                            InsightArtwork(entry.albumId, entry.thumbnailUrl, entry.title ?: entry.albumId,
+                                Modifier.fillMaxWidth().aspectRatio(1f))
+                            BasicText("${start + offset + 1} · ${entry.title ?: entry.albumId}",
+                                style = typography.xs.semiBold, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                            BasicText(entry.artistsText.orEmpty(), style = typography.xxs.secondary,
+                                maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            BasicText(formatPlural(entry.playCount, "play") + " · " + formatListeningDuration(entry.totalPlayedMs),
+                                style = typography.xxs.secondary, maxLines = 2)
+                        }
                     }
-
-                    Column(
-                        verticalArrangement = Arrangement.spacedBy(4.dp),
-                        modifier = Modifier.weight(1f)
-                    ) {
-                        BasicText(
-                            text = entry.title ?: entry.albumId,
-                            style = typography.xs.semiBold,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
-                        )
-                        BasicText(
-                            text = entry.artistsText.orEmpty(),
-                            style = typography.xxs.semiBold.secondary,
-                            maxLines = 1,
-                            overflow = TextOverflow.Clip
-                        )
-                    }
-
-                    Column(
-                        horizontalAlignment = Alignment.End,
-                        verticalArrangement = Arrangement.spacedBy(4.dp)
-                    ) {
-                        BasicText(
-                            text = formatPlural(entry.playCount, "play"),
-                            style = typography.xxs.semiBold,
-                            maxLines = 1
-                        )
-                        BasicText(
-                            text = formatListeningDuration(entry.totalPlayedMs),
-                            style = typography.xxs.secondary.medium,
-                            maxLines = 1
-                        )
-                    }
+                    if (pair.size == 1) Box(Modifier.weight(1f))
                 }
             }
         }
