@@ -1,5 +1,7 @@
 package it.vfsfitvnm.vimusic.ui.screens.home
 
+import it.vfsfitvnm.vimusic.ui.styling.glassSurface
+
 import android.util.Log
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
@@ -392,7 +394,7 @@ private fun MoodExplorePlaylistTile(playlist: MoodExplorePlaylist, onClick: () -
     Column(Modifier.width(136.dp).clickable(onClick = onClick),
         verticalArrangement = Arrangement.spacedBy(6.dp)) {
         Box(Modifier.size(136.dp).clip(RoundedCornerShape(14.dp))
-            .background(palette.background2)) {
+            .background(palette.glassSurface)) {
             SmoothArtwork(url = playlist.imageUrl, targetPixels = 272,
                 modifier = Modifier.fillMaxSize())
         }
