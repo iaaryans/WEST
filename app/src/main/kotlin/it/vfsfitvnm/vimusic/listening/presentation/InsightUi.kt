@@ -54,9 +54,11 @@ internal fun InsightArtwork(
     val initial = saved?.takeIf { it.isNotBlank() } ?: artworkCache.get(key)
     var url by remember(key, initial) { mutableStateOf(initial) }
     var failed by remember(key, initial) { mutableStateOf<String?>(null) }
+    var attempted by remember(key, initial) { mutableStateOf(false) }
     val context = LocalContext.current
     LaunchedEffect(key, initial, failed) {
-        if (song || id.isNullOrBlank() || (url != null && failed == null)) return@LaunchedEffect
+        if (song || attempted || id.isNullOrBlank() || (url != null && failed == null)) return@LaunchedEffect
+        attempted = true
         try {
             val recovered = withContext(Dispatchers.IO) {
                 artworkPermits.withPermit {
