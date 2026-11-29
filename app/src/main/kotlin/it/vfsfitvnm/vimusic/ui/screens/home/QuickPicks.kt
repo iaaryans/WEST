@@ -1,5 +1,9 @@
 package it.vfsfitvnm.vimusic.ui.screens.home
 
+import androidx.compose.material.DropdownMenu
+import androidx.compose.material.DropdownMenuItem
+import it.vfsfitvnm.vimusic.updater.AppUpdateManager
+import it.vfsfitvnm.vimusic.updater.UpdateUiState
 import androidx.compose.animation.ExperimentalAnimationApi
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.Image
@@ -79,6 +83,8 @@ fun QuickPicks(
     onInsights: () -> Unit,
     onSettings: () -> Unit,
     onOffline: () -> Unit,
+    onAppearance: () -> Unit = onSettings,
+    onAbout: () -> Unit = onSettings,
 ) {
     val (palette, typography) = LocalAppearance.current
     val binder = LocalPlayerServiceBinder.current
@@ -201,9 +207,7 @@ fun QuickPicks(
                             BasicText("Listen now", style = typography.xs.secondary)
                         }
                         Row(verticalAlignment = Alignment.CenterVertically) {
-                            ActionLabel("Insights", onInsights)
-                            HeaderIconButton(onClick = onSettings, icon = R.drawable.gear,
-                                color = palette.text, description = "Settings")
+                            WestHomeActions(onSettings, onInsights, onAppearance, onAbout)
                         }
                     }
                 }
@@ -512,5 +516,42 @@ private fun HomeNowPlayingShelf() {
                 }
             }
         )
+    }
+}
+
+@Composable
+private fun WestHomeActions(onSettings: () -> Unit, onInsights: () -> Unit,
+                            onAppearance: () -> Unit, onAbout: () -> Unit) {
+    val (palette, type) = LocalAppearance.current
+    val context = LocalContext.current
+    val state by AppUpdateManager.state.collectAsState()
+    val release by AppUpdateManager.availableRelease.collectAsState()
+    var expanded by remember { mutableStateOf(false) }
+    if (release != null || state is UpdateUiState.Downloading || state is UpdateUiState.ReadyToInstall) {
+        val progress = state as? UpdateUiState.Downloading
+        if (progress != null) {
+            Box(Modifier.size(48.dp).clickable { AppUpdateManager.showPending() }, contentAlignment = Alignment.Center) {
+                androidx.compose.material.CircularProgressIndicator(
+                    progress = progress.progressPercent.coerceIn(0, 100) / 100f,
+                    modifier = Modifier.size(32.dp), color = palette.accent, strokeWidth = 2.dp)
+                BasicText("${progress.progressPercent}%", style = type.xxs)
+            }
+        } else IconButton(onClick = { AppUpdateManager.showPending() },
+            icon = R.drawable.download, color = palette.accent,
+            modifier = Modifier.padding(12.dp).size(22.dp),
+            description = if (state is UpdateUiState.ReadyToInstall) "Install update" else "Download update")
+    }
+    Box {
+        IconButton(onClick = { expanded = true }, icon = R.drawable.ellipsis_vertical,
+            color = palette.text, modifier = Modifier.padding(12.dp).size(22.dp), description = "Quick access")
+        DropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
+            listOf<Pair<String, () -> Unit>>("Settings" to onSettings, "Appearance" to onAppearance,
+                "Listening Insights" to onInsights, "Check for updates" to { AppUpdateManager.checkNow(context) },
+                "About WEST" to onAbout).forEach { (label, action) ->
+                DropdownMenuItem(onClick = { expanded = false; action() }) {
+                    BasicText(label, style = type.s.copy(color = palette.text))
+                }
+            }
+        }
     }
 }
