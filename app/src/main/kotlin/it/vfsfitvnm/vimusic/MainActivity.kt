@@ -46,6 +46,7 @@ import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.key
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -134,9 +135,13 @@ class MainActivity : ComponentActivity(), PersistMapOwner {
 
     override lateinit var persistMap: PersistMap
     private var updatePollJob: Job? = null
+    private var browseSession by mutableStateOf(0)
+    private var hasStartedBrowsingSession = false
 
     override fun onStart() {
         super.onStart()
+        if (hasStartedBrowsingSession) browseSession++
+        hasStartedBrowsingSession = true
         bindService(intent<PlayerService>(), serviceConnection, Context.BIND_AUTO_CREATE)
     }
 
@@ -417,11 +422,13 @@ class MainActivity : ComponentActivity(), PersistMapOwner {
                                 }
                             )
                     ) {
-                        HomeScreen(
-                            onPlaylistUrl = { url ->
-                                onNewIntent(Intent.parseUri(url, 0))
-                            }
-                        )
+                        key(browseSession) {
+                            HomeScreen(
+                                onPlaylistUrl = { url ->
+                                    onNewIntent(Intent.parseUri(url, 0))
+                                }
+                            )
+                        }
                     }
 
                     Player(
