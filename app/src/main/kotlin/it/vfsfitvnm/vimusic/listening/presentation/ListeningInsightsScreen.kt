@@ -107,7 +107,7 @@ fun ListeningInsightsScreen() {
                 tabIndex = tabIndex,
                 onTabChanged = { tabIndex = it },
                 tabColumnContent = { Item ->
-                    Item(0, "Overview", R.drawable.sparkles)
+                    Item(0, "Overview", R.drawable.west_insights)
                     Item(1, "Songs", R.drawable.musical_notes)
                     Item(2, "Artists", R.drawable.person)
                     Item(3, "Albums", R.drawable.disc)
@@ -199,10 +199,7 @@ private fun ListeningOverviewTab(
             .fillMaxSize()
     ) {
         item(key = "header", contentType = 0) {
-            Header(
-                title = "Listening Insights",
-                modifier = Modifier.padding(end = 16.dp)
-            ) {
+            InsightHeader("Listening Insights") {
                 HeaderIconButton(
                     icon = R.drawable.time,
                     color = colorPalette.text,
@@ -232,76 +229,31 @@ private fun ListeningOverviewTab(
                     verticalArrangement = Arrangement.spacedBy(10.dp),
                     modifier = Modifier.padding(horizontal = 16.dp)
                 ) {
+                    Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(22.dp))
+                        .background(colorPalette.background1).padding(16.dp),
+                        verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        BasicText("Listening time", style = typography.xs.secondary)
+                        BasicText(formatListeningDuration(overview.totalListeningMs), style = typography.xxl.semiBold)
+                        ListeningBarChart(points = viewModel.trend)
+                    }
                     StatsCardRow(
-                        first = StatsCardData(
-                            title = "Listening time",
-                            value = formatListeningDuration(overview.totalListeningMs),
-                            iconId = R.drawable.time
-                        ),
-                        second = StatsCardData(
-                            title = "Songs played",
-                            value = formatCount(overview.totalPlays),
-                            subtitle = "counted plays",
-                            iconId = R.drawable.musical_notes
-                        )
+                        StatsCardData("Songs played", formatCount(overview.totalPlays), iconId = R.drawable.musical_notes),
+                        StatsCardData("Unique songs", formatCount(overview.uniqueSongs), iconId = R.drawable.star)
                     )
-
                     StatsCardRow(
-                        first = StatsCardData(
-                            title = "Unique songs",
-                            value = formatCount(overview.uniqueSongs),
-                            iconId = R.drawable.star
-                        ),
-                        second = StatsCardData(
-                            title = "Artists listened",
-                            value = formatCount(overview.uniqueArtists),
-                            subtitle = if (overview.unmappedArtistPlays > 0) {
-                                formatPlural(overview.unmappedArtistPlays, "play") + " without artist info"
-                            } else {
-                                null
-                            },
-                            iconId = R.drawable.person
-                        )
+                        StatsCardData("Artists listened", formatCount(overview.uniqueArtists), iconId = R.drawable.person),
+                        StatsCardData("Average daily", formatListeningDuration(overview.averageDailyMs), iconId = R.drawable.trending)
                     )
-
+                    if (overview.unmappedArtistPlays > 0) BasicText(
+                        formatPlural(overview.unmappedArtistPlays, "play") + " without artist info",
+                        style = typography.xxs.secondary)
                     StatsCardRow(
-                        first = StatsCardData(
-                            title = "Average daily",
-                            value = formatListeningDuration(overview.averageDailyMs),
-                            subtitle = "over " + formatPlural(overview.periodDays, "day"),
-                            iconId = R.drawable.trending
-                        ),
-                        second = StatsCardData(
-                            title = "Active days",
-                            value = formatCount(overview.activeDays),
-                            subtitle = "days with listening",
-                            iconId = R.drawable.calendar
-                        )
+                        StatsCardData("Active days", formatCount(overview.activeDays), iconId = R.drawable.calendar),
+                        StatsCardData("Current streak", formatPlural(overview.currentStreakDays.toLong(), "day"), iconId = R.drawable.sparkles)
                     )
-
-                    StatsCardRow(
-                        first = StatsCardData(
-                            title = "Current streak",
-                            value = formatPlural(overview.currentStreakDays.toLong(), "day"),
-                            iconId = R.drawable.sparkles
-                        ),
-                        second = StatsCardData(
-                            title = "Longest streak",
-                            value = formatPlural(overview.longestStreakDays.toLong(), "day"),
-                            iconId = R.drawable.star
-                        )
-                    )
+                    StatsCard("Longest streak", formatPlural(overview.longestStreakDays.toLong(), "day"),
+                        modifier = Modifier.fillMaxWidth(), iconId = R.drawable.star)
                 }
-            }
-        }
-
-        item(key = "chart", contentType = 3) {
-            Column(
-                verticalArrangement = Arrangement.spacedBy(10.dp),
-                modifier = Modifier.padding(horizontal = 16.dp)
-            ) {
-                SectionTitle("Listening time")
-                ListeningBarChart(points = viewModel.trend)
             }
         }
 
@@ -357,6 +309,7 @@ private fun ListeningOverviewTab(
                             detail = formatListeningDuration(artist.totalPlayedMs) +
                                 " · " + formatPlural(artist.playCount, "play"),
                             thumbnailUrl = artist.thumbnailUrl,
+                            artistId = artist.artistId,
                             onClick = { onArtistClick(artist.artistId) }
                         )
                     }
@@ -460,39 +413,13 @@ internal fun PeriodSelectorRow(
         verticalArrangement = Arrangement.spacedBy(8.dp),
         modifier = Modifier.padding(horizontal = 16.dp)
     ) {
-        Row(
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-            modifier = Modifier
-                .fillMaxWidth()
-                .horizontalScroll(rememberScrollState())
-        ) {
-            ListeningPeriodType.values().forEach { type ->
-                val selected = viewModel.periodType == type
-                Box(
-                    contentAlignment = Alignment.Center,
-                    modifier = Modifier
-                        .clip(RoundedCornerShape(percent = 50))
-                        .background(if (selected) colorPalette.accent else colorPalette.background1)
-                        .clickable {
-                            if (type == ListeningPeriodType.Custom) {
-                                onCustomClick()
-                            } else {
-                                viewModel.selectPeriod(type)
-                            }
-                        }
-                        .padding(horizontal = 14.dp, vertical = 8.dp)
-                ) {
-                    BasicText(
-                        text = type.label,
-                        style = typography.xxs.semiBold.let {
-                            it.copy(
-                                color = if (selected) colorPalette.onAccent else colorPalette.textSecondary
-                            )
-                        }
-                    )
-                }
-            }
-        }
+        val periods = ListeningPeriodType.values()
+        InsightSegments(listOf("Day", "Week", "Month", "Year", "All", "Custom"),
+            periods.indexOf(viewModel.periodType), { index ->
+                val type = periods[index]
+                if (type == ListeningPeriodType.Custom) onCustomClick()
+                else viewModel.selectPeriod(type)
+            })
 
         if (viewModel.periodType == ListeningPeriodType.Custom &&
             viewModel.customStart != null && viewModel.customEnd != null
@@ -511,6 +438,7 @@ internal fun TopArtistRow(
     name: String,
     detail: String,
     thumbnailUrl: String?,
+    artistId: String? = null,
     onClick: (() -> Unit)? = null
 ) {
     val (colorPalette, typography) = LocalAppearance.current
@@ -530,18 +458,7 @@ internal fun TopArtistRow(
             modifier = Modifier.width(28.dp)
         )
 
-        Box(
-            contentAlignment = Alignment.Center,
-            modifier = Modifier
-                .size(44.dp)
-                .clip(CircleShape)
-                .background(colorPalette.background1)
-        ) {
-            BasicText(
-                text = name.take(1).uppercase(Locale.ENGLISH),
-                style = typography.s.semiBold.let { it.copy(color = colorPalette.accent) }
-            )
-        }
+        InsightArtwork(artistId, thumbnailUrl, name, Modifier.size(48.dp), artist = true)
 
         Column(
             verticalArrangement = Arrangement.spacedBy(4.dp),
