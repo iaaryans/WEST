@@ -1,4 +1,6 @@
 package it.vfsfitvnm.vimusic.ui.screens.player
+
+import it.vfsfitvnm.vimusic.ui.styling.glassBrush
 import androidx.compose.animation.EnterTransition
 import androidx.compose.animation.ExitTransition
 
@@ -232,8 +234,8 @@ fun Player(
                             }
                         )
                     }
-                    .background(colorPalette.background1)
-                    .border(1.dp, colorPalette.text.copy(alpha = 0.12f), RoundedCornerShape(24.dp))
+                    .background(colorPalette.glassBrush())
+                    .border(1.dp, colorPalette.text.copy(alpha = 0.06f), RoundedCornerShape(24.dp))
                     .drawBehind {
                         val positionAndDuration = positionAndDurationState.value
                         val progress =
