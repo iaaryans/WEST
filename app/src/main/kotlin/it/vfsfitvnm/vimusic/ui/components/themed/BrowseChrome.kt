@@ -1,6 +1,20 @@
 package it.vfsfitvnm.vimusic.ui.components.themed
 
 import it.vfsfitvnm.vimusic.ui.styling.glassSurface
+import android.os.Build
+import androidx.compose.ui.draw.blur
+import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
+import androidx.media3.common.MediaItem
+import androidx.media3.common.MediaMetadata
+import androidx.media3.common.Player
+import coil.compose.AsyncImage
+import coil.request.ImageRequest
+import coil.size.Precision
+import it.vfsfitvnm.vimusic.LocalPlayerServiceBinder
 
 import androidx.compose.animation.*
 import androidx.compose.animation.core.tween
@@ -37,6 +51,54 @@ import it.vfsfitvnm.vimusic.utils.isLandscape
 import it.vfsfitvnm.vimusic.utils.semiBold
 
 val LocalReducedMotion = staticCompositionLocalOf { false }
+internal val LocalBrowseBackdrop = staticCompositionLocalOf { false }
+
+/** Keep standalone screens opaque; browsing tabs reveal the single shared background. */
+@Composable
+internal fun browsePageColor(color: Color): Color =
+    if (LocalBrowseBackdrop.current) Color.Transparent else color
+
+/** Blur only a small cached artwork image, never the scrolling content or text. */
+@Composable
+private fun BrowseBackdrop(modifier: Modifier = Modifier) {
+    val (palette) = LocalAppearance.current
+    val context = LocalContext.current
+    val player = LocalPlayerServiceBinder.current?.player
+    var artwork by remember(player) { mutableStateOf(player?.currentMediaItem?.mediaMetadata?.artworkUri) }
+    DisposableEffect(player) {
+        val listener = object : Player.Listener {
+            override fun onMediaItemTransition(mediaItem: MediaItem?, reason: Int) {
+                artwork = mediaItem?.mediaMetadata?.artworkUri
+            }
+            override fun onMediaMetadataChanged(mediaMetadata: MediaMetadata) {
+                artwork = mediaMetadata.artworkUri
+            }
+        }
+        player?.addListener(listener)
+        onDispose { player?.removeListener(listener) }
+    }
+    val nativeBlur = Build.VERSION.SDK_INT >= Build.VERSION_CODES.S
+    val request = remember(context, artwork, nativeBlur) {
+        val pixels = if (nativeBlur) 96 else 12
+        ImageRequest.Builder(context).data(artwork).size(pixels, pixels)
+            .precision(Precision.EXACT).crossfade(false).build()
+    }
+    Box(modifier.background(palette.background0)) {
+        Box(Modifier.fillMaxSize().background(Brush.radialGradient(
+            listOf(palette.accent.copy(alpha = if (palette.isDark) .24f else .12f), palette.background0)
+        )))
+        if (artwork != null) {
+            AsyncImage(model = request, contentDescription = null, contentScale = ContentScale.Crop,
+                modifier = Modifier.fillMaxSize()
+                    .then(if (nativeBlur) Modifier.blur(44.dp) else Modifier)
+                    .alpha(if (palette.isDark) .58f else .36f))
+        }
+        Box(Modifier.fillMaxSize().background(Brush.verticalGradient(listOf(
+            palette.background0.copy(alpha = if (palette.isDark) .40f else .48f),
+            palette.background0.copy(alpha = if (palette.isDark) .62f else .68f)
+        ))))
+    }
+}
 
 @OptIn(ExperimentalAnimationApi::class)
 @Composable
@@ -92,13 +154,16 @@ fun BrowseShell(index: Int, select: (Int) -> Unit, content: @Composable (Int) ->
             }
         }
     }
+    Box(Modifier.fillMaxSize()) {
+    BrowseBackdrop(Modifier.matchParentSize())
+    CompositionLocalProvider(LocalBrowseBackdrop provides true) {
     if (wide) Row(Modifier.fillMaxSize()) {
         Column(Modifier.padding(insets.only(WindowInsetsSides.Start + WindowInsetsSides.Vertical).asPaddingValues())
             .width(86.dp).verticalScroll(rememberScrollState())) {
             repeat(4) { tab(it, Modifier.fillMaxWidth()) }
         }
         Box(Modifier.weight(1f)) { page() }
-    } else Column(Modifier.fillMaxSize().background(palette.background0)) {
+    } else Column(Modifier.fillMaxSize()) {
         Box(Modifier.weight(1f)) {
             CompositionLocalProvider(LocalPlayerAwareWindowInsets provides insets.only(WindowInsetsSides.Horizontal + WindowInsetsSides.Top)) { page() }
         }
@@ -133,6 +198,8 @@ fun BrowseShell(index: Int, select: (Int) -> Unit, content: @Composable (Int) ->
                 )
             }) { repeat(4) { tab(it, Modifier.weight(1f)) } }
     }
+    }
+    }
 }
 
 @Composable
@@ -140,7 +207,7 @@ fun FilterPage(labels: List<String>, index: Int, select: (Int) -> Unit, back: ((
                header: @Composable () -> Unit = {}, content: @Composable () -> Unit) {
     val (palette, type) = LocalAppearance.current
     val insets = LocalPlayerAwareWindowInsets.current
-    Column(Modifier.fillMaxSize().background(palette.background0)
+    Column(Modifier.fillMaxSize().background(browsePageColor(palette.background0))
         .padding(insets.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal).asPaddingValues())) {
         header()
         Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 8.dp),
