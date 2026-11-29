@@ -61,68 +61,69 @@ fun PlayerSettings() {
                     .asPaddingValues()
             )
     ) {
-        Header(title = "Player & Audio")
+        SettingsHeader("Playback & audio")
 
-        SettingsEntryGroupText(title = "PLAYER")
+        SettingsGroup("Player") {
 
-        SwitchSettingEntry(
-            title = "Persistent queue",
-            text = "Save and restore playing songs",
-            isChecked = persistentQueue,
-            onCheckedChange = {
-                persistentQueue = it
-            }
-        )
-
-        if (isAtLeastAndroid6) {
             SwitchSettingEntry(
-                title = "Resume playback",
-                text = "When a wired or bluetooth device is connected",
-                isChecked = resumePlaybackWhenDeviceConnected,
+                title = "Persistent queue",
+                text = "Save and restore playing songs",
+                isChecked = persistentQueue,
                 onCheckedChange = {
-                    resumePlaybackWhenDeviceConnected = it
+                    persistentQueue = it
+                }
+            )
+
+            if (isAtLeastAndroid6) {
+                SwitchSettingEntry(
+                    title = "Resume playback",
+                    text = "When a wired or bluetooth device is connected",
+                    isChecked = resumePlaybackWhenDeviceConnected,
+                    onCheckedChange = {
+                        resumePlaybackWhenDeviceConnected = it
+                    }
+                )
+            }
+
+        }
+
+        SettingsGroup("Audio") {
+
+            SwitchSettingEntry(
+                title = "Skip silence",
+                text = "Skip silent parts during playback",
+                isChecked = skipSilence,
+                onCheckedChange = {
+                    skipSilence = it
+                }
+            )
+
+            SwitchSettingEntry(
+                title = "Loudness normalization",
+                text = "Adjust the volume to a fixed level",
+                isChecked = volumeNormalization,
+                onCheckedChange = {
+                    volumeNormalization = it
+                }
+            )
+
+            SettingsEntry(
+                title = "Equalizer",
+                text = "Interact with the system equalizer",
+                onClick = {
+                    val intent = Intent(AudioEffect.ACTION_DISPLAY_AUDIO_EFFECT_CONTROL_PANEL).apply {
+                        putExtra(AudioEffect.EXTRA_AUDIO_SESSION, binder?.player?.audioSessionId)
+                        putExtra(AudioEffect.EXTRA_PACKAGE_NAME, context.packageName)
+                        putExtra(AudioEffect.EXTRA_CONTENT_TYPE, AudioEffect.CONTENT_TYPE_MUSIC)
+                    }
+
+                    try {
+                        activityResultLauncher.launch(intent)
+                    } catch (e: ActivityNotFoundException) {
+                        context.toast("Couldn't find an application to equalize audio")
+                    }
                 }
             )
         }
-
-        SettingsGroupSpacer()
-
-        SettingsEntryGroupText(title = "AUDIO")
-
-        SwitchSettingEntry(
-            title = "Skip silence",
-            text = "Skip silent parts during playback",
-            isChecked = skipSilence,
-            onCheckedChange = {
-                skipSilence = it
-            }
-        )
-
-        SwitchSettingEntry(
-            title = "Loudness normalization",
-            text = "Adjust the volume to a fixed level",
-            isChecked = volumeNormalization,
-            onCheckedChange = {
-                volumeNormalization = it
-            }
-        )
-
-        SettingsEntry(
-            title = "Equalizer",
-            text = "Interact with the system equalizer",
-            onClick = {
-                val intent = Intent(AudioEffect.ACTION_DISPLAY_AUDIO_EFFECT_CONTROL_PANEL).apply {
-                    putExtra(AudioEffect.EXTRA_AUDIO_SESSION, binder?.player?.audioSessionId)
-                    putExtra(AudioEffect.EXTRA_PACKAGE_NAME, context.packageName)
-                    putExtra(AudioEffect.EXTRA_CONTENT_TYPE, AudioEffect.CONTENT_TYPE_MUSIC)
-                }
-
-                try {
-                    activityResultLauncher.launch(intent)
-                } catch (e: ActivityNotFoundException) {
-                    context.toast("Couldn't find an application to equalize audio")
-                }
-            }
-        )
     }
 }
