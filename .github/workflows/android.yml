@@ -217,37 +217,31 @@ jobs:
           echo "tag=$tag" >> "$GITHUB_OUTPUT"
           echo "size=$size" >> "$GITHUB_OUTPUT"
 
+      - name: Prepare user-facing release notes
+        shell: bash
+        run: |
+          set -euo pipefail
+          tag="${GITHUB_REF#refs/tags/}"
+          version_code=$(sed -nE "s/.*versionCode='([0-9]+)'.*/\1/p" "BADGING-${tag}.txt" | head -n1)
+          notes="fastlane/metadata/android/en-US/changelogs/${version_code}.txt"
+          {
+            printf '## What’s New\n\n'
+            if [[ -s "$notes" ]]; then
+              while IFS= read -r line || [[ -n "$line" ]]; do
+                [[ -z "$line" ]] || printf -- '- %s\n' "$line"
+              done < "$notes"
+            fi
+            printf '\n## Installation\n\nDownload the signed APK from Assets below.\n'
+            printf '\n## Build information\n\nSee the attached RELEASE, BADGING and SHA256 reports for technical details.\n'
+          } > USER_RELEASE_NOTES.md
+
       - name: Create GitHub Release and upload signed APK
         uses: softprops/action-gh-release@v2
         with:
           tag_name: ${{ steps.locate.outputs.tag }}
           name: WEST ${{ steps.locate.outputs.tag }}
-          body: |
-            # WEST ${{ steps.locate.outputs.tag }}
-
-            Built automatically by GitHub Actions from tag `${{ steps.locate.outputs.tag }}`.
-
-            ## Installation
-
-            1. Download `WEST-${{ steps.locate.outputs.tag }}.apk` from the Assets section below.
-            2. Check the file with `sha256sum` and compare with `SHA256-${{ steps.locate.outputs.tag }}.txt`.
-            3. Open the APK on your device and allow installs from that source if Android asks.
-            4. Launch WEST.
-
-            ## In-app updates
-
-            Once this build is installed, future WEST updates will be detected and offered directly inside the app (Settings → About → Check for updates). No need to re-download APKs from GitHub manually.
-
-            ## Build information
-
-            - **Commit:** ${{ github.sha }}
-            - **Build variant:** release (signed, R8 minified, resources shrunk)
-            - **APK size:** ${{ steps.locate.outputs.size }} bytes
-            - **Application ID:** `it.vfsfitvnm.vimusic`
-            - **License:** GPL-3.0
-
-            WEST is an independent project, not affiliated with or endorsed by YouTube, YouTube Music, Google LLC or the ViMusic maintainers. All trademarks belong to their respective owners.
-          generate_release_notes: true
+          body_path: USER_RELEASE_NOTES.md
+          generate_release_notes: false
           draft: false
           prerelease: false
           files: |
