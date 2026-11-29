@@ -1,0 +1,4 @@
+Redesigned Settings dashboard with grouped cards and compact navigation.
+Refined all internal settings pages with consistent controls and typography.
+Added visual theme previews and actual cache usage indicators.
+Updated About WEST with official branding and clearer developer credits.

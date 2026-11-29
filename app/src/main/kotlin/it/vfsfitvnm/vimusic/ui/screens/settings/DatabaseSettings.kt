@@ -90,49 +90,50 @@ fun DatabaseSettings() {
                     .asPaddingValues()
             )
     ) {
-        Header(title = "Backup & restore")
+        SettingsHeader("Backup & restore")
 
-        SettingsEntryGroupText(title = "BACKUP")
+        SettingsGroup("Backup") {
 
-        SettingsDescription(text = "Personal preferences (i.e. the theme mode) and the cache are excluded.")
+            SettingsDescription(text = "Personal preferences (i.e. the theme mode) and the cache are excluded.")
 
-        SettingsEntry(
-            title = "Backup",
-            text = "Export the database to the external storage",
-            onClick = {
-                @SuppressLint("SimpleDateFormat")
-                val dateFormat = SimpleDateFormat("yyyyMMddHHmmss")
+            SettingsEntry(
+                title = "Backup",
+                text = "Export the database to the external storage",
+                onClick = {
+                    @SuppressLint("SimpleDateFormat")
+                    val dateFormat = SimpleDateFormat("yyyyMMddHHmmss")
 
-                try {
-                    backupLauncher.launch("vimusic_${dateFormat.format(Date())}.db")
-                } catch (e: ActivityNotFoundException) {
-                    context.toast("Couldn't find an application to create documents")
+                    try {
+                        backupLauncher.launch("vimusic_${dateFormat.format(Date())}.db")
+                    } catch (e: ActivityNotFoundException) {
+                        context.toast("Couldn't find an application to create documents")
+                    }
                 }
-            }
-        )
+            )
 
-        SettingsGroupSpacer()
+        }
 
-        SettingsEntryGroupText(title = "RESTORE")
+        SettingsGroup("Restore") {
 
-        ImportantSettingsDescription(text = "Existing data will be overwritten.\n${context.applicationInfo.nonLocalizedLabel} will automatically close itself after restoring the database.")
+            ImportantSettingsDescription(text = "Existing data will be overwritten.\n${context.applicationInfo.nonLocalizedLabel} will automatically close itself after restoring the database.")
 
-        SettingsEntry(
-            title = "Restore",
-            text = "Import the database from the external storage",
-            onClick = {
-                try {
-                    restoreLauncher.launch(
-                        arrayOf(
-                            "application/vnd.sqlite3",
-                            "application/x-sqlite3",
-                            "application/octet-stream"
+            SettingsEntry(
+                title = "Restore",
+                text = "Import the database from the external storage",
+                onClick = {
+                    try {
+                        restoreLauncher.launch(
+                            arrayOf(
+                                "application/vnd.sqlite3",
+                                "application/x-sqlite3",
+                                "application/octet-stream"
+                            )
                         )
-                    )
-                } catch (e: ActivityNotFoundException) {
-                    context.toast("Couldn't find an application to open documents")
+                    } catch (e: ActivityNotFoundException) {
+                        context.toast("Couldn't find an application to open documents")
+                    }
                 }
-            }
-        )
+            )
+        }
     }
 }
