@@ -2,6 +2,13 @@ package it.vfsfitvnm.vimusic.ui.screens.search
 
 import android.widget.Toast
 import androidx.compose.foundation.background
+import androidx.compose.foundation.Canvas
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
@@ -46,23 +53,28 @@ internal fun SearchShortcuts(
         pins = next
     }
     Row(
-        Modifier.fillMaxWidth().horizontalScroll(rememberScrollState())
-            .padding(horizontal = 12.dp, vertical = 4.dp),
+        Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 4.dp),
         horizontalArrangement = Arrangement.spacedBy(8.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
         onHistory?.let {
-            SearchActionChip(if (historyActive) "Results" else "History", historyActive, it)
+            SearchActionChip(if (historyActive) "Results" else "History", historyActive,
+                modifier = Modifier.weight(1f), icon = "history", onClick = it)
         }
         if (term.isNotEmpty()) {
-            SearchActionChip(if (term in pins) "Unpin" else "Pin search", term in pins) { toggle(term) }
+            SearchActionChip(if (term in pins) "Unpin" else "Pin", term in pins,
+                modifier = Modifier.weight(1f), icon = "pin") { toggle(term) }
         }
-        SearchActionChip("Paste & search") {
+        SearchActionChip("Paste", modifier = Modifier.weight(1f), icon = "paste") {
             val copied = clipboard.getText()?.text?.trim().orEmpty()
             if (copied.isNotEmpty()) onSearch(copied)
             else Toast.makeText(context, "Copy some text to search", Toast.LENGTH_SHORT).show()
         }
-        onClearFilters?.let { SearchActionChip("Clear filters", onClick = it) }
+    }
+    onClearFilters?.let {
+        Box(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 4.dp), contentAlignment = Alignment.CenterEnd) {
+            SearchActionChip("Clear filters", onClick = it)
+        }
     }
     if (showPinned && term.isEmpty() && pins.isNotEmpty()) {
         BasicText("Pinned searches", modifier = Modifier.padding(start = 16.dp, top = 6.dp, bottom = 4.dp),
@@ -81,17 +93,63 @@ internal fun SearchShortcuts(
 }
 
 @Composable
-private fun SearchActionChip(label: String, active: Boolean = false, onClick: () -> Unit) {
+private fun SearchActionChip(
+    label: String,
+    active: Boolean = false,
+    modifier: Modifier = Modifier,
+    icon: String? = null,
+    onClick: () -> Unit
+) {
     val (palette, type) = LocalAppearance.current
-    Box(
-        Modifier.widthIn(max = 220.dp).heightIn(min = 44.dp)
+    val color = if (active) palette.accent else palette.text
+    Row(
+        modifier.widthIn(max = 220.dp).heightIn(min = 44.dp)
             .clip(RoundedCornerShape(14.dp))
-            .background(if (active) palette.accent.copy(alpha = .20f) else palette.background1)
+            .background(if (active) palette.accent.copy(alpha = .20f) else palette.background1.copy(alpha = .92f))
             .clickable(role = Role.Button, onClick = onClick)
-            .padding(horizontal = 12.dp, vertical = 9.dp),
-        contentAlignment = Alignment.Center
+            .padding(horizontal = 8.dp, vertical = 9.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.Center
     ) {
-        BasicText(label, style = type.xs.medium.copy(color = if (active) palette.accent else palette.text),
+        if (icon != null) {
+            SearchActionIcon(icon, color)
+            Spacer(Modifier.width(5.dp))
+        }
+        BasicText(label, style = type.xs.medium.copy(color = color),
             maxLines = 1, overflow = TextOverflow.Ellipsis, softWrap = false)
+    }
+}
+
+@Composable
+private fun SearchActionIcon(icon: String, color: Color) {
+    Canvas(Modifier.size(16.dp)) {
+        val u = size.width / 24f
+        val stroke = 1.8f * u
+        fun line(x1: Float, y1: Float, x2: Float, y2: Float) =
+            drawLine(color, Offset(x1 * u, y1 * u), Offset(x2 * u, y2 * u), stroke)
+        when (icon) {
+            "history" -> {
+                drawArc(color, 205f, 295f, false, Offset(3f*u, 3f*u),
+                    Size(18f*u, 18f*u), style = Stroke(stroke))
+                line(3f, 4f, 3f, 10f); line(3f, 10f, 9f, 10f)
+                line(12f, 7f, 12f, 12f); line(12f, 12f, 16f, 14f)
+            }
+            "pin" -> {
+                val path = Path().apply {
+                    moveTo(9f*u, 3f*u); lineTo(15f*u, 3f*u)
+                    lineTo(15f*u, 9f*u); lineTo(18f*u, 14f*u)
+                    lineTo(6f*u, 14f*u); lineTo(9f*u, 9f*u); close()
+                }
+                drawPath(path, color, style = Stroke(stroke))
+                line(12f, 14f, 12f, 22f)
+            }
+            else -> {
+                drawRoundRect(color, Offset(5f*u, 5f*u), Size(14f*u, 16f*u),
+                    CornerRadius(2f*u), style = Stroke(stroke))
+                drawRoundRect(color, Offset(9f*u, 2f*u), Size(6f*u, 5f*u),
+                    CornerRadius(u), style = Stroke(stroke))
+                line(9f, 12f, 15f, 12f); line(9f, 16f, 15f, 16f)
+            }
+        }
     }
 }
