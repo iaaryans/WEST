@@ -1,45 +1,43 @@
 package it.vfsfitvnm.vimusic.ui.screens.localplaylist
 
 import it.vfsfitvnm.vimusic.models.Song
-import org.junit.Assert.assertEquals
-import org.junit.Assert.assertFalse
-import org.junit.Assert.assertTrue
+import org.junit.Assert.*
 import org.junit.Test
 
 class PlaylistShareTextTest {
-    private fun song(id: String, title: String, artist: String? = null) =
-        Song(id = id, title = title, artistsText = artist, durationText = null, thumbnailUrl = null)
+    private fun song(id: String, title: String, artist: String? = null, artwork: String? = null) =
+        Song(id = id, title = title, artistsText = artist, durationText = "3:20", thumbnailUrl = artwork)
 
-    @Test
-    fun preservesPlaylistOrderAndPublicLinks() {
-        val text = playlistShareText("My mix", listOf(
-            song("abcdefghijk", "First", "Artist A"),
-            song("ABCDEFGHIJK", "Second", "Artist B")
-        ))
-        assertTrue(text.startsWith("My mix\n2 songs\n"))
-        assertTrue(text.indexOf("1. First — Artist A") < text.indexOf("2. Second — Artist B"))
-        assertTrue(text.contains("https://music.youtube.com/watch?v=abcdefghijk"))
-        assertTrue(text.contains("https://music.youtube.com/watch?v=ABCDEFGHIJK"))
-        assertTrue(text.endsWith("Shared from WEST"))
+    @Test fun preservesPlaylistNameAndTrackOrder() {
+        val songs = listOf(song("abcdefghijk", "First", "Artist A"),
+            song("ABCDEFGHIJK", "Second", "Artist B"))
+        val imported = decodePlaylist(encodePlaylist("My mix", songs))
+        assertEquals("My mix", imported.name)
+        assertEquals(songs, imported.songs)
     }
 
-    @Test
-    fun nonCatalogIdsAreNeverExposed() {
-        val text = playlistShareText("My mix", listOf(song("content://private/music/42", "Local track")))
-        assertTrue(text.contains("1. Local track"))
-        assertFalse(text.contains("content://"))
-        assertFalse(text.contains("watch?v="))
+    @Test(expected = IllegalArgumentException::class)
+    fun rejectsNonPortableLocalTracks() {
+        encodePlaylist("Mix", listOf(song("content://private/music/42", "Local track")))
     }
 
-    @Test
-    fun handlesBlankTitleAndMultilineMetadata() {
-        val text = playlistShareText(" Mix\nName ", listOf(song("abcdefghijk", " ", "A\nB")))
-        assertTrue(text.startsWith("Mix Name\n1 song\n"))
-        assertTrue(text.contains("1. Unknown song — A B"))
+    @Test fun stripsPrivateArtworkAndKeepsPublicArtwork() {
+        val result = decodePlaylist(encodePlaylist("Mix", listOf(
+            song("abcdefghijk", "First", artwork = "content://private/cover"),
+            song("ABCDEFGHIJK", "Second", artwork = "https://i.ytimg.com/vi/ABCDEFGHIJK/default.jpg")
+        )))
+        assertNull(result.songs[0].thumbnailUrl)
+        assertNotNull(result.songs[1].thumbnailUrl)
     }
 
-    @Test
-    fun emptyPlaylistHasNoFakeTracks() {
-        assertEquals("WEST playlist\n0 songs\n\nShared from WEST", playlistShareText("", emptyList()))
+    @Test fun removesDuplicatesAndNeverExportsListeningHistory() {
+        val track = song("abcdefghijk", "Song").copy(likedAt = 123L, totalPlayTimeMs = 1000)
+        val data = encodePlaylist("Mix", listOf(track, track))
+        assertFalse(data.contains("likedAt"))
+        assertFalse(data.contains("totalPlayTimeMs"))
+        val result = decodePlaylist(data)
+        assertEquals(1, result.songs.size)
+        assertNull(result.songs.single().likedAt)
+        assertEquals(0L, result.songs.single().totalPlayTimeMs)
     }
 }
