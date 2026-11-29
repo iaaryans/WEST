@@ -19,6 +19,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.unit.dp
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalUriHandler
 import it.vfsfitvnm.vimusic.BuildConfig
@@ -51,82 +52,58 @@ fun About() {
                     .asPaddingValues()
             )
     ) {
-        Header(title = "About") {
-            BasicText(
-                text = "v${BuildConfig.VERSION_NAME} by Aaryan & Adarsh",
-                style = typography.s.secondary
+        SettingsHeader("About WEST")
+        SettingsBrand(Modifier.padding(vertical = 20.dp))
+        SettingsGroup("Updates") {
+
+            SettingsEntry(
+                title = "Check for updates",
+                text = updateStatusText(updateState, prefs),
+                onClick = {
+                    AppUpdateManager.checkNow(context)
+                }
             )
+
         }
 
-        SettingsEntryGroupText(title = "UPDATES")
+        SettingsGroup("Developer") {
 
-        SettingsEntry(
-            title = "Check for updates",
-            text = updateStatusText(updateState, prefs),
-            onClick = {
-                AppUpdateManager.checkNow(context)
-            }
-        )
+            SettingsEntry(
+                title = "Aaryan",
+                text = "Lead Developer & Maintainer",
+                onClick = {
+                    uriHandler.openUri("https://github.com/iaaryans/")
+                }
+            )
 
-        SettingsGroupSpacer()
+            SettingsEntry(
+                title = "Adarsh",
+                text = "Developer, Designer & Maintainer",
+                onClick = {
+                    uriHandler.openUri("https://github.com/adarsh01-cyber")
+                }
+            )
 
-        SettingsEntryGroupText(title = "DEVELOPER")
+        }
 
-        SettingsEntry(
-            title = "Aaryan",
-            text = "Lead Developer & Maintainer",
-            onClick = {
-                uriHandler.openUri("https://github.com/iaaryans/")
-            }
-        )
+        SettingsGroup("Troubleshooting") {
 
-        SettingsEntry(
-            title = "Adarsh",
-            text = "Developer, Designer & Maintainer",
-            onClick = {
-                uriHandler.openUri("https://github.com/adarsh01-cyber")
-            }
-        )
+            SettingsEntry(
+                title = "Report an issue",
+                text = "You will be redirected to GitHub",
+                onClick = {
+                    uriHandler.openUri("https://github.com/iaaryans/")
+                }
+            )
 
-        SettingsGroupSpacer()
-
-        SettingsEntryGroupText(title = "SOCIAL")
-
-        SettingsEntry(
-            title = "GitHub — Aaryan",
-            text = "https://github.com/iaaryans",
-            onClick = {
-                uriHandler.openUri("https://github.com/iaaryans/")
-            }
-        )
-
-        SettingsEntry(
-            title = "GitHub — Adarsh",
-            text = "https://github.com/adarsh01-cyber",
-            onClick = {
-                uriHandler.openUri("https://github.com/adarsh01-cyber")
-            }
-        )
-
-        SettingsGroupSpacer()
-
-        SettingsEntryGroupText(title = "TROUBLESHOOTING")
-
-        SettingsEntry(
-            title = "Report an issue",
-            text = "You will be redirected to GitHub",
-            onClick = {
-                uriHandler.openUri("https://github.com/iaaryans/")
-            }
-        )
-
-        SettingsEntry(
-            title = "Request a feature or suggest an idea",
-            text = "You will be redirected to GitHub",
-            onClick = {
-                uriHandler.openUri("https://github.com/iaaryans/")
-            }
-        )
+            SettingsEntry(
+                title = "Request a feature or suggest an idea",
+                text = "You will be redirected to GitHub",
+                onClick = {
+                    uriHandler.openUri("https://github.com/iaaryans/")
+                }
+            )
+        }
     }
 }
 
