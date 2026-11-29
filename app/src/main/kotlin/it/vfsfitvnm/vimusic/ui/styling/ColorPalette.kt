@@ -5,6 +5,8 @@ import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.saveable.Saver
 import androidx.compose.runtime.saveable.SaverScope
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.toArgb
 import androidx.core.graphics.ColorUtils
 import androidx.palette.graphics.Palette
@@ -175,3 +177,13 @@ inline val ColorPalette.onOverlay: Color
 
 inline val ColorPalette.onOverlayShimmer: Color
     get() = PureBlackColorPalette.shimmer
+
+/** Lightweight shared glass treatment: bounded alpha and gradient, no live
+ * backdrop capture or per-frame bitmap allocation on scrolling surfaces. */
+val ColorPalette.glassSurface: Color
+    get() = lerp(background0, background2, if (isDark) .58f else .40f).copy(alpha = if (isDark) .92f else .96f)
+
+fun ColorPalette.glassBrush(): Brush = Brush.verticalGradient(listOf(
+    lerp(background1, text, if (isDark) .055f else .025f).copy(alpha = .96f),
+    glassSurface
+))

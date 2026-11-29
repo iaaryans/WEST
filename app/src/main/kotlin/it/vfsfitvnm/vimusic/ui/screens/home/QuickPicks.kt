@@ -1,5 +1,7 @@
 package it.vfsfitvnm.vimusic.ui.screens.home
 
+import it.vfsfitvnm.vimusic.ui.styling.glassSurface
+
 import androidx.compose.foundation.Canvas
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.platform.LocalDensity
@@ -502,7 +504,7 @@ private fun HomeNowPlayingShelf() {
     val art = Dimensions.thumbnails.song
     HomeShelfTitle(if (playing) "Now playing" else "Continue listening")
     Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp)
-        .background(palette.background1, RoundedCornerShape(12.dp)),
+        .background(palette.glassSurface, RoundedCornerShape(16.dp)),
         verticalAlignment = Alignment.CenterVertically) {
         Box(Modifier.weight(1f)) {
             HomeSongRow(item, art)
@@ -560,7 +562,7 @@ private fun WestHomeActions(onSettings: () -> Unit, onInsights: () -> Unit,
                 onDismissRequest = { expanded = false },
                 properties = PopupProperties(focusable = true)) {
                 Column(Modifier.width(220.dp).clip(RoundedCornerShape(18.dp))
-                    .background(palette.background1).padding(vertical = 6.dp)) {
+                    .background(palette.glassSurface).padding(vertical = 6.dp)) {
                     listOf<Pair<String, () -> Unit>>("Settings" to onSettings, "Appearance" to onAppearance,
                         "Listening Insights" to onInsights, "Check for updates" to { AppUpdateManager.checkNow(context) },
                         "About WEST" to onAbout).forEach { (label, action) ->

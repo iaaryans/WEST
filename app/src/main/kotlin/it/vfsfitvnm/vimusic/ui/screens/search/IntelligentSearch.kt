@@ -44,9 +44,12 @@ private fun QueryField(label: String, value: String, change: (String)->Unit) {
 
 @ExperimentalAnimationApi
 @Composable
-internal fun IntelligentSearch(onSearch: (String)->Unit) {
-    var input by rememberSaveable { mutableStateOf("") }
-    var filters by rememberSaveable { mutableStateOf(false) }
+internal fun IntelligentSearch(onSearch: (String)->Unit, sharedInput: String? = null,
+                               onSharedInput: ((String) -> Unit)? = null, showField: Boolean = true) {
+    var ownInput by rememberSaveable { mutableStateOf("") }
+    val input = sharedInput ?: ownInput
+    fun changeInput(value: String) { if (onSharedInput != null) onSharedInput(value) else ownInput = value }
+    var filters by rememberSaveable { mutableStateOf(!showField) }
     var artist by rememberSaveable { mutableStateOf("") }
     var excluded by rememberSaveable { mutableStateOf("") }
     var kind by rememberSaveable { mutableStateOf("All") }
@@ -91,11 +94,11 @@ internal fun IntelligentSearch(onSearch: (String)->Unit) {
         }
     }
     Column(Modifier.fillMaxSize().padding(horizontal=8.dp)) {
-        QueryField("Search songs, artists, playlists or lyrics",input){input=it}
+        if (showField) QueryField("Search songs, artists, playlists or lyrics",input){changeInput(it)}
         Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState())) {
             SecondaryTextButton(text=if(filters) "Hide filters" else "Filters",onClick={filters=!filters})
             SecondaryTextButton(text=if(request.lyricsOnly) "Exit lyrics search" else "Lyrics search",onClick={
-                input=if(request.lyricsOnly) input.substringAfter(':').trim() else "lyrics: "+input
+                changeInput(if(request.lyricsOnly) input.substringAfter(':').trim() else "lyrics: "+input)
             })
         }
         if(filters) {

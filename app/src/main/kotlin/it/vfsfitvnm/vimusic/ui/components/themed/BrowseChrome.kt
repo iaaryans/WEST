@@ -1,5 +1,7 @@
 package it.vfsfitvnm.vimusic.ui.components.themed
 
+import it.vfsfitvnm.vimusic.ui.styling.glassSurface
+
 import androidx.compose.animation.*
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.core.Animatable
@@ -108,7 +110,7 @@ fun BrowseShell(index: Int, select: (Int) -> Unit, content: @Composable (Int) ->
         val position by animateFloatAsState(target, tween(if (reduced || drag != null) 0 else 250, easing = FastOutSlowInEasing))
         Row(Modifier.fillMaxWidth().padding(insets.only(WindowInsetsSides.Horizontal + WindowInsetsSides.Bottom).asPaddingValues())
             .padding(horizontal = 10.dp, vertical = 4.dp).clip(CircleShape)
-            .background(palette.background1.copy(alpha = .90f)).padding(3.dp)
+            .background(palette.glassSurface).padding(3.dp)
             .drawBehind {
                 val w = size.width / 4f
                 drawRoundRect(palette.accent.copy(alpha = .19f), Offset(w * position, 0f),
@@ -147,7 +149,7 @@ fun FilterPage(labels: List<String>, index: Int, select: (Int) -> Unit, back: ((
                 description = "Back", modifier = Modifier.padding(12.dp).size(22.dp))
             labels.forEachIndexed { i, text ->
                 BasicText(text, Modifier.clip(CircleShape)
-                    .background(if (i == index) palette.background2 else palette.background0)
+                    .background(if (i == index) palette.glassSurface else androidx.compose.ui.graphics.Color.Transparent)
                     .selectable(i == index, role = Role.Tab, onClick = { select(i) }).padding(horizontal = 12.dp, vertical = 12.dp),
                     style = type.xs.semiBold.copy(color = if (i == index) palette.accent else palette.textSecondary))
             }

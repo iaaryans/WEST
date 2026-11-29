@@ -1,122 +1,115 @@
-package it.vfsfitvnm.vimusic.ui.screens.search
-import it.vfsfitvnm.vimusic.ui.components.themed.FilterPage
+@file:OptIn(androidx.compose.ui.ExperimentalComposeUiApi::class)
 
+package it.vfsfitvnm.vimusic.ui.screens.search
+
+import it.vfsfitvnm.vimusic.ui.styling.glassSurface
 
 import android.Manifest
 import android.content.pm.PackageManager
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.core.content.ContextCompat
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.setValue
-import androidx.compose.ui.platform.LocalContext
-import it.vfsfitvnm.vimusic.voice.VoiceSearchDialog
-import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.ExperimentalAnimationApi
-import androidx.compose.animation.core.tween
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.ExperimentalFoundationApi
-import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.text.BasicText
-import androidx.compose.runtime.Composable
-import androidx.compose.runtime.mutableStateOf
+import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.input.key.*
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.TextRange
+import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.TextFieldValue
+import androidx.compose.ui.unit.dp
 import it.vfsfitvnm.compose.persist.PersistMapCleanup
-import it.vfsfitvnm.compose.routing.RouteHandler
+import it.vfsfitvnm.vimusic.LocalPlayerAwareWindowInsets
 import it.vfsfitvnm.vimusic.R
-import it.vfsfitvnm.vimusic.ui.components.themed.Scaffold
-import it.vfsfitvnm.vimusic.ui.screens.globalRoutes
+import it.vfsfitvnm.vimusic.ui.components.themed.IconButton
+import it.vfsfitvnm.vimusic.ui.components.themed.SecondaryTextButton
 import it.vfsfitvnm.vimusic.ui.styling.LocalAppearance
 import it.vfsfitvnm.vimusic.utils.secondary
+import it.vfsfitvnm.vimusic.voice.VoiceSearchDialog
 
 @ExperimentalFoundationApi
 @ExperimentalAnimationApi
 @Composable
-fun SearchScreen(
-    initialTextInput: String,
-    onSearch: (String) -> Unit,
-    onViewPlaylist: (String) -> Unit
-) {
-    val saveableStateHolder = rememberSaveableStateHolder()
+fun SearchScreen(initialTextInput: String, onSearch: (String) -> Unit, onViewPlaylist: (String) -> Unit) {
+    val holder = rememberSaveableStateHolder()
     val context = LocalContext.current
+    val (palette, type) = LocalAppearance.current
+    val insets = LocalPlayerAwareWindowInsets.current
     var voiceVisible by rememberSaveable { mutableStateOf(false) }
-    val microphonePermission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { allowed ->
-        if (allowed) voiceVisible = true
+    var mode by rememberSaveable { mutableStateOf(0) }
+    var value by rememberSaveable(initialTextInput, stateSaver = TextFieldValue.Saver) {
+        mutableStateOf(TextFieldValue(initialTextInput, TextRange(initialTextInput.length)))
     }
-    val requestVoiceSearch: () -> Unit = {
-        if (ContextCompat.checkSelfPermission(context, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED) {
+    val permission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) {
+        if (it) voiceVisible = true
+    }
+    val voice: () -> Unit = {
+        if (ContextCompat.checkSelfPermission(context, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED)
             voiceVisible = true
-        } else microphonePermission.launch(Manifest.permission.RECORD_AUDIO)
+        else permission.launch(Manifest.permission.RECORD_AUDIO)
     }
-    if (voiceVisible) VoiceSearchDialog(onDismiss = { voiceVisible = false }, onSearch = { query ->
+    if (voiceVisible) VoiceSearchDialog(onDismiss = { voiceVisible = false }, onSearch = {
         voiceVisible = false
-        onSearch(query)
+        value = TextFieldValue(it, TextRange(it.length))
+        if (mode != 1) onSearch(it)
     })
-
-    val (tabIndex, onTabChanged) = rememberSaveable {
-        mutableStateOf(0)
+    val submit: () -> Unit = {
+        if (value.text.isNotBlank() && mode != 1) onSearch(value.text.trim())
     }
-
-    val (textFieldValue, onTextFieldValueChanged) = rememberSaveable(
-        initialTextInput,
-        stateSaver = TextFieldValue.Saver
-    ) {
-        mutableStateOf(
-            TextFieldValue(
-                text = initialTextInput,
-                selection = TextRange(initialTextInput.length)
-            )
-        )
-    }
-
     PersistMapCleanup(tagPrefix = "search/")
-
-    val decorationBox: @Composable (@Composable () -> Unit) -> Unit = { innerTextField ->
-        Box {
-            AnimatedVisibility(
-                visible = textFieldValue.text.isEmpty(),
-                enter = fadeIn(tween(300)),
-                exit = fadeOut(tween(300)),
-                modifier = Modifier
-                    .align(Alignment.CenterEnd)
-            ) {
-                BasicText(
-                    text = "Search music",
-                    maxLines = 1,
-                    style = LocalAppearance.current.typography.xxl.secondary
-                )
-            }
-
-            innerTextField()
+    Column(Modifier.fillMaxSize().padding(insets.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal).asPaddingValues())) {
+        Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp)
+            .background(palette.glassSurface, CircleShape).padding(horizontal = 4.dp),
+            verticalAlignment = Alignment.CenterVertically) {
+            IconButton(onClick = submit, icon = R.drawable.search, color = palette.textSecondary,
+                modifier = Modifier.padding(12.dp).size(20.dp), description = "Search")
+            BasicTextField(value = value, onValueChange = { value = it; if (mode == 2) mode = 0 },
+                modifier = Modifier.weight(1f).onPreviewKeyEvent { event ->
+                    val enter = event.key == Key.Enter || event.key == Key.NumPadEnter
+                    if (enter && event.type == KeyEventType.KeyDown && event.nativeKeyEvent.repeatCount == 0) submit()
+                    enter
+                }, singleLine = true, textStyle = type.s.copy(color = palette.text),
+                cursorBrush = SolidColor(palette.text), keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
+                keyboardActions = KeyboardActions(onSearch = { submit() }),
+                decorationBox = { field ->
+                    Box { if (value.text.isEmpty()) BasicText("Search music", style = type.s.secondary, maxLines = 1); field() }
+                })
+            if (value.text.isNotEmpty()) IconButton(onClick = { value = TextFieldValue() },
+                icon = R.drawable.close, color = palette.textSecondary, modifier = Modifier.padding(10.dp).size(18.dp), description = "Clear search")
+            IconButton(onClick = voice, icon = R.drawable.west_mic, color = palette.text,
+                modifier = Modifier.padding(12.dp).size(20.dp), description = "Voice search")
+            IconButton(onClick = { mode = if (mode == 1) 0 else 1 }, icon = R.drawable.equalizer,
+                color = if (mode == 1) palette.accent else palette.textSecondary,
+                modifier = Modifier.padding(12.dp).size(20.dp), description = "Advanced filters")
         }
-    }
-
-    val currentTabIndex = tabIndex
-    FilterPage(listOf("All", "Library", "When I heard it", "Smart"), tabIndex, onTabChanged) {
-        saveableStateHolder.SaveableStateProvider(currentTabIndex) {
-            when (currentTabIndex) {
-                0 -> OnlineSearch(
-                    textFieldValue = textFieldValue,
-                    onTextFieldValueChanged = onTextFieldValueChanged,
-                    onSearch = onSearch,
-                    onVoiceSearch = requestVoiceSearch,
-                    onViewPlaylist = onViewPlaylist,
-                    decorationBox = decorationBox
-                )
-
-                3 -> IntelligentSearch(onSearch)
+        Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+            SecondaryTextButton(text = if (mode == 2) "Back to results" else "Listening history",
+                onClick = { mode = if (mode == 2) 0 else 2 })
+            if (mode == 1) SecondaryTextButton(text = "Clear filters", onClick = { holder.removeState(1); mode = 0 })
+        }
+        Box(Modifier.weight(1f)) {
+            CompositionLocalProvider(LocalPlayerAwareWindowInsets provides insets.only(WindowInsetsSides.Bottom)) {
+                holder.SaveableStateProvider(mode) {
+                    when (mode) {
+                        1 -> IntelligentSearch(onSearch, sharedInput = value.text,
+                            onSharedInput = { value = TextFieldValue(it, TextRange(it.length)) }, showField = false)
                         2 -> HeardHistory()
-                1 -> LocalSongSearch(
-                    textFieldValue = textFieldValue,
-                    onTextFieldValueChanged = onTextFieldValueChanged,
-                    decorationBox = decorationBox
-                )
+                        else -> OnlineSearch(value, { value = it }, onSearch, voice, onViewPlaylist,
+                            decorationBox = { it() }, showHeader = false)
+                    }
+                }
             }
         }
     }
