@@ -12,199 +12,182 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicText
-import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.ExperimentalComposeUiApi
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
-import it.vfsfitvnm.vimusic.Database
-import it.vfsfitvnm.vimusic.models.Song
 import it.vfsfitvnm.vimusic.ui.components.themed.SecondaryTextButton
 import it.vfsfitvnm.vimusic.ui.styling.LocalAppearance
 import it.vfsfitvnm.vimusic.utils.secondary
 import it.vfsfitvnm.vimusic.utils.semiBold
+import kotlinx.coroutines.delay
 
-/** Push-to-talk voice *music search*; intentionally no assistant or playback commands. */
+/** Music dictation: deliver the first non-empty final query to the search field. */
 @Composable
 internal fun VoiceSearchDialog(onDismiss: () -> Unit, onSearch: (String) -> Unit) {
     val context = LocalContext.current
     val (palette, typography) = LocalAppearance.current
-    val hasDeviceRecognizer = remember(context) {
+    val standardAvailable = remember(context) {
+        runCatching { SpeechRecognizer.isRecognitionAvailable(context) }.getOrDefault(false)
+    }
+    val offlineAvailable = remember(context) {
         Build.VERSION.SDK_INT >= Build.VERSION_CODES.S &&
             runCatching { SpeechRecognizer.isOnDeviceRecognitionAvailable(context) }.getOrDefault(false)
     }
-    var deviceOnly by remember { mutableStateOf(hasDeviceRecognizer) }
-    var language by remember { mutableStateOf("System") }
-    var status by remember { mutableStateOf("Preparing…") }
+    var offline by remember { mutableStateOf(!standardAvailable && offlineAvailable) }
+    var attempt by remember { mutableStateOf(0) }
+    var status by remember { mutableStateOf("Starting microphone…") }
     var transcript by remember { mutableStateOf("") }
-    var suggestions by remember { mutableStateOf(emptyList<String>()) }
     var rms by remember { mutableStateOf(0f) }
+    var failed by remember { mutableStateOf(false) }
     var submitted by remember { mutableStateOf(false) }
-    var retry by remember { mutableStateOf(0) }
-    val library by remember { Database.mixLibrary() }.collectAsState(initial = emptyList<Song>())
-    val vocabulary = remember(library) {
-        library.asSequence().flatMap { sequenceOf(it.title, it.artistsText.orEmpty()) }
-            .filter(String::isNotBlank).distinct().take(800).toList()
-    }
-    val currentVocabulary by rememberUpdatedState(vocabulary)
+    val deliver by rememberUpdatedState(onSearch)
 
-    fun submit() {
-        val query = VoiceMusicQuery.normalize(transcript)
-        if (!submitted && query.isNotBlank()) {
-            submitted = true
-            onSearch(query) // Reuse the verified SearchFlow submission path.
+    DisposableEffect(context, attempt, offline, failed, submitted) {
+        var active = true
+        var finished = false
+        var recognizer: SpeechRecognizer? = null
+        fun fail(message: String) {
+            if (!active || finished) return
+            finished = true
+            rms = 0f
+            status = message
+            failed = true
         }
-    }
-
-    // Recognizers must be created, called and destroyed on the main thread.
-    val recognizer = remember(context, deviceOnly) {
-        runCatching {
-            if (deviceOnly && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-                SpeechRecognizer.createOnDeviceSpeechRecognizer(context)
-            } else {
-                SpeechRecognizer.createSpeechRecognizer(context)
+        if (!failed && !submitted) {
+            transcript = ""
+            rms = 0f
+            status = "Starting microphone…"
+            try {
+                val session = when {
+                    offline && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && offlineAvailable ->
+                        SpeechRecognizer.createOnDeviceSpeechRecognizer(context)
+                    !offline && standardAvailable -> SpeechRecognizer.createSpeechRecognizer(context)
+                    else -> null
+                }
+                recognizer = session
+                if (session == null) {
+                    fail("Speech recognition unavailable")
+                } else {
+                    session.setRecognitionListener(object : RecognitionListener {
+                        override fun onReadyForSpeech(params: Bundle?) {
+                            if (active && !finished) status = "Listening…"
+                        }
+                        override fun onBeginningOfSpeech() {
+                            if (active && !finished) status = "Listening…"
+                        }
+                        override fun onRmsChanged(rmsdB: Float) {
+                            if (active && !finished) rms = rmsdB.coerceIn(0f, 10f)
+                        }
+                        override fun onBufferReceived(buffer: ByteArray?) = Unit
+                        override fun onEndOfSpeech() {
+                            if (active && !finished) {
+                                status = "Recognizing…"
+                                rms = 0f
+                            }
+                        }
+                        override fun onPartialResults(partialResults: Bundle?) {
+                            if (!active || finished) return
+                            val partial = partialResults?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)
+                                ?.firstOrNull().orEmpty()
+                            if (partial.isNotBlank()) transcript = partial
+                        }
+                        override fun onResults(results: Bundle?) {
+                            if (!active || finished || failed || submitted) return
+                            val query = results?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)
+                                ?.asSequence()?.map(VoiceMusicQuery::normalize)
+                                ?.firstOrNull { it.isNotBlank() }.orEmpty()
+                            if (query.isBlank()) {
+                                fail("Didn't catch that")
+                                return
+                            }
+                            finished = true
+                            submitted = true
+                            deliver(query)
+                        }
+                        override fun onError(error: Int) {
+                            if (!active || finished || failed || submitted) return
+                            val serviceError = error == SpeechRecognizer.ERROR_NETWORK ||
+                                error == SpeechRecognizer.ERROR_NETWORK_TIMEOUT ||
+                                error == SpeechRecognizer.ERROR_SERVER ||
+                                error == SpeechRecognizer.ERROR_CLIENT ||
+                                error == SpeechRecognizer.ERROR_RECOGNIZER_BUSY
+                            if (!offline && offlineAvailable && serviceError) {
+                                finished = true
+                                offline = true
+                                return
+                            }
+                            fail(when (error) {
+                                SpeechRecognizer.ERROR_NO_MATCH, SpeechRecognizer.ERROR_SPEECH_TIMEOUT -> "Didn't catch that"
+                                SpeechRecognizer.ERROR_INSUFFICIENT_PERMISSIONS -> "Microphone permission required"
+                                SpeechRecognizer.ERROR_NETWORK, SpeechRecognizer.ERROR_NETWORK_TIMEOUT -> "Check your connection"
+                                else -> "Microphone unavailable"
+                            })
+                        }
+                        override fun onEvent(eventType: Int, params: Bundle?) = Unit
+                    })
+                    session.startListening(Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
+                        putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
+                        putExtra(RecognizerIntent.EXTRA_PARTIAL_RESULTS, true)
+                        putExtra(RecognizerIntent.EXTRA_MAX_RESULTS, 3)
+                        if (offline) putExtra(RecognizerIntent.EXTRA_PREFER_OFFLINE, true)
+                    })
+                }
+            } catch (_: Exception) {
+                if (!offline && offlineAvailable) {
+                    finished = true
+                    offline = true
+                } else fail("Couldn't start microphone")
             }
-        }.getOrNull()
-    }
-    DisposableEffect(recognizer) {
-        if (recognizer != null) {
-            recognizer.setRecognitionListener(object : RecognitionListener {
-                override fun onReadyForSpeech(params: Bundle?) { status = "Listening…" }
-                override fun onBeginningOfSpeech() { status = "Listening…" }
-                override fun onRmsChanged(rmsdB: Float) {
-                    if (kotlin.math.abs(rms - rmsdB) > 0.8f) rms = rmsdB.coerceIn(0f, 10f)
-                }
-                override fun onBufferReceived(buffer: ByteArray?) = Unit
-                override fun onEndOfSpeech() { status = "Processing speech…" }
-                override fun onPartialResults(partialResults: Bundle?) {
-                    if (status != "Ready to search") {
-                        val partial = partialResults?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)
-                            ?.firstOrNull().orEmpty()
-                        if (partial.isNotBlank()) transcript = partial
-                    }
-                }
-                override fun onResults(results: Bundle?) {
-                    val recognized = results?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)
-                        ?.map(VoiceMusicQuery::normalize)?.filter(String::isNotBlank)?.distinct().orEmpty()
-                    val corrections = recognized.firstOrNull()?.let { MusicQueryMatcher.suggest(it, currentVocabulary) }.orEmpty()
-                    suggestions = (recognized + corrections).distinct().take(4)
-                    if (recognized.isEmpty()) {
-                        status = "No speech recognized. Try again."
-                        return
-                    }
-                    transcript = recognized.first()
-                    status = "Ready to search"
-                    val confidence = results?.getFloatArray(SpeechRecognizer.CONFIDENCE_SCORES)
-                        ?.firstOrNull() ?: -1f
-                    // Auto-submit only explicitly high-confidence single-candidate recognition.
-                    if (confidence >= 0.92f && recognized.size == 1 && corrections.isEmpty()) submit()
-                }
-                override fun onError(error: Int) {
-                    status = when (error) {
-                        SpeechRecognizer.ERROR_NO_MATCH -> "No match. Try speaking again."
-                        SpeechRecognizer.ERROR_SPEECH_TIMEOUT -> "No speech detected."
-                        SpeechRecognizer.ERROR_INSUFFICIENT_PERMISSIONS -> "Microphone permission unavailable."
-                        SpeechRecognizer.ERROR_NETWORK, SpeechRecognizer.ERROR_NETWORK_TIMEOUT -> "Recognition network unavailable."
-                        SpeechRecognizer.ERROR_RECOGNIZER_BUSY -> "Recognizer busy. Try again."
-                        else -> "Recognition unavailable ($error). Retry or type your search."
-                    }
-                }
-                override fun onEvent(eventType: Int, params: Bundle?) = Unit
-            })
-        } else status = "Speech recognition isn't available on this device."
+        }
         onDispose {
-            recognizer?.cancel()
-            recognizer?.destroy()
+            active = false
+            runCatching { recognizer?.cancel() }
+            runCatching { recognizer?.destroy() }
         }
     }
-    LaunchedEffect(recognizer, retry, language) {
-        if (recognizer == null) return@LaunchedEffect
-        transcript = ""
-        suggestions = emptyList()
-        rms = 0f
-        status = "Starting microphone…"
-        val intent = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
-            putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
-            putExtra(RecognizerIntent.EXTRA_PARTIAL_RESULTS, true)
-            putExtra(RecognizerIntent.EXTRA_MAX_RESULTS, 4)
-            if (deviceOnly) putExtra(RecognizerIntent.EXTRA_PREFER_OFFLINE, true)
-            when (language) {
-                "English" -> putExtra(RecognizerIntent.EXTRA_LANGUAGE, "en-IN")
-                "Hindi" -> putExtra(RecognizerIntent.EXTRA_LANGUAGE, "hi-IN")
+
+    LaunchedEffect(status, attempt, offline, failed, submitted) {
+        if (!failed && !submitted) {
+            delay(if (status == "Listening…") 30000L else 15000L)
+            if (!submitted && !failed) {
+                status = "Microphone timed out"
+                failed = true
             }
         }
-        runCatching { recognizer.startListening(intent) }
-            .onFailure { status = "Unable to start microphone: ${it.javaClass.simpleName}" }
     }
 
     Dialog(onDismissRequest = onDismiss, properties = DialogProperties(usePlatformDefaultWidth = false)) {
         Column(
-            modifier = Modifier.fillMaxWidth().padding(20.dp)
+            modifier = Modifier.fillMaxWidth().padding(24.dp)
                 .background(palette.background1, RoundedCornerShape(24.dp)).padding(20.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp),
             horizontalAlignment = Alignment.CenterHorizontally
         ) {
-            BasicText("WEST Voice · Music search", style = typography.l.semiBold)
-            BasicText(status, style = typography.s.secondary)
+            BasicText(status, style = typography.l.semiBold)
             Row(verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(5.dp),
-                modifier = Modifier.height(50.dp)) {
+                modifier = Modifier.height(48.dp)) {
                 repeat(13) { index ->
                     val distance = kotlin.math.abs(index - 6)
-                    val height = (8f + (rms / 10f) * (42 - distance * 4)).coerceIn(8f, 46f)
+                    val height = (8f + (rms / 10f) * (38 - distance * 4)).coerceIn(8f, 46f)
                     Box(Modifier.width(4.dp).height(height.dp)
                         .background(palette.accent, RoundedCornerShape(5.dp)))
                 }
             }
-            BasicText("Say a song, artist, album or playlist name", style = typography.xs.secondary)
-            BasicTextField(
-                value = transcript,
-                onValueChange = { transcript = it },
-                textStyle = typography.l,
-                cursorBrush = SolidColor(palette.accent),
-                singleLine = true,
-                modifier = Modifier.fillMaxWidth().background(palette.background2, RoundedCornerShape(12.dp)).padding(12.dp),
-                decorationBox = { inner ->
-                    Box {
-                        if (transcript.isEmpty()) BasicText("Recognized music query…", style = typography.s.secondary)
-                        inner()
-                    }
-                }
-            )
-            suggestions.filter { it != transcript }.forEach { option ->
-                SecondaryTextButton(option.take(75), onClick = { transcript = option })
-            }
-            Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                listOf("System", "English", "Hindi").forEach { choice ->
-                    SecondaryTextButton(if (language == choice) "✓ $choice" else choice, onClick = {
-                        if (language != choice) { recognizer?.cancel(); language = choice; retry++ }
-                    })
-                }
-            }
-            if (hasDeviceRecognizer) {
-                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    SecondaryTextButton(if (deviceOnly) "✓ On-device" else "On-device", onClick = {
-                        if (!deviceOnly) { deviceOnly = true; retry++ }
-                    })
-                    SecondaryTextButton(if (!deviceOnly) "✓ Standard" else "Standard", onClick = {
-                        if (deviceOnly) { deviceOnly = false; retry++ }
-                    })
-                }
-            }
-            if (!deviceOnly) BasicText("The selected speech service may process audio online.", style = typography.xs.secondary)
+            if (transcript.isNotBlank()) BasicText(transcript, style = typography.l)
+            if (!offline && !failed) BasicText("Speech service may process audio online.", style = typography.xs.secondary)
             Row(horizontalArrangement = Arrangement.SpaceEvenly, modifier = Modifier.fillMaxWidth()) {
                 SecondaryTextButton("Cancel", onClick = onDismiss)
-                SecondaryTextButton("Retry", onClick = {
-                    recognizer?.cancel()
-                    retry++
+                if (failed) SecondaryTextButton("Retry", onClick = {
+                    offline = !standardAvailable && offlineAvailable
+                    failed = false
+                    attempt++
                 })
-                SecondaryTextButton("Search", enabled = transcript.isNotBlank() && !submitted, onClick = ::submit)
             }
         }
     }
