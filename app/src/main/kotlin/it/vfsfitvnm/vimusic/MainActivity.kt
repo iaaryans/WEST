@@ -91,6 +91,11 @@ import it.vfsfitvnm.vimusic.ui.screens.artistRoute
 import it.vfsfitvnm.vimusic.ui.screens.home.HomeScreen
 import it.vfsfitvnm.vimusic.ui.screens.player.Player
 import it.vfsfitvnm.vimusic.ui.screens.playlistRoute
+import it.vfsfitvnm.vimusic.ui.screens.localPlaylistRoute
+import it.vfsfitvnm.vimusic.sharing.westSongId
+import it.vfsfitvnm.vimusic.ui.screens.localplaylist.decodePlaylistLink
+import it.vfsfitvnm.vimusic.ui.screens.localplaylist.savePortablePlaylist
+import kotlinx.coroutines.CancellationException
 import it.vfsfitvnm.vimusic.ui.styling.Appearance
 import it.vfsfitvnm.vimusic.ui.styling.Dimensions
 import it.vfsfitvnm.vimusic.ui.styling.LocalAppearance
@@ -510,6 +515,44 @@ class MainActivity : ComponentActivity(), PersistMapOwner {
 
         intent.data = null
         this.intent = null
+
+        if ((uri.scheme == "https" && uri.host == "westapp.netlify.app" && uri.path.orEmpty() in listOf("", "/")) ||
+            (uri.scheme == "west" && uri.host == "share")) {
+            val songId = westSongId(uri.getQueryParameter("song"))
+            val payload = uri.fragment?.takeIf { it.startsWith("playlist=") }?.removePrefix("playlist=")
+            lifecycleScope.launch {
+                try {
+                    if (songId != null && payload == null) {
+                        val song = withContext(Dispatchers.IO) { Innertube.song(songId)?.getOrNull() }
+                            ?: error("Song unavailable")
+                        val service = snapshotFlow { binder }.filterNotNull().first()
+                        service.player.forcePlay(song.asMediaItem)
+                    } else if (payload != null && songId == null) {
+                        val playlist = withContext(Dispatchers.IO) { decodePlaylistLink(payload) }
+                        android.app.AlertDialog.Builder(this@MainActivity)
+                            .setTitle(playlist.name)
+                            .setMessage("Import ${playlist.songs.size} songs into your WEST library?")
+                            .setNegativeButton("Cancel", null)
+                            .setPositiveButton("Import") { _, _ ->
+                                lifecycleScope.launch {
+                                    try {
+                                        val saved = savePortablePlaylist(playlist)
+                                        Toast.makeText(this@MainActivity, "Playlist imported", Toast.LENGTH_SHORT).show()
+                                        localPlaylistRoute.ensureGlobal(saved.id)
+                                    } catch (e: CancellationException) { throw e }
+                                    catch (e: Exception) {
+                                        Toast.makeText(this@MainActivity, "Couldn't import playlist", Toast.LENGTH_SHORT).show()
+                                    }
+                                }
+                            }.show()
+                    } else error("Invalid WEST share link")
+                } catch (e: CancellationException) { throw e }
+                catch (e: Exception) {
+                    Toast.makeText(this@MainActivity, "Couldn't open WEST share link", Toast.LENGTH_SHORT).show()
+                }
+            }
+            return
+        }
 
         Toast.makeText(this, "Opening url...", Toast.LENGTH_SHORT).show()
 
