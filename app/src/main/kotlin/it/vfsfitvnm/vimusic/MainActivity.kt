@@ -94,6 +94,8 @@ import it.vfsfitvnm.vimusic.ui.screens.playlistRoute
 import it.vfsfitvnm.vimusic.ui.screens.localPlaylistRoute
 import it.vfsfitvnm.vimusic.sharing.westSongId
 import it.vfsfitvnm.vimusic.ui.screens.localplaylist.decodePlaylistLink
+import it.vfsfitvnm.vimusic.ui.screens.localplaylist.fetchSharedPlaylist
+import it.vfsfitvnm.vimusic.ui.screens.localplaylist.sharedPlaylistId
 import it.vfsfitvnm.vimusic.ui.screens.localplaylist.savePortablePlaylist
 import kotlinx.coroutines.CancellationException
 import it.vfsfitvnm.vimusic.ui.styling.Appearance
@@ -517,19 +519,22 @@ class MainActivity : ComponentActivity(), PersistMapOwner {
         intent.data = null
         this.intent = null
 
-        if ((uri.scheme == "https" && uri.host == "westapp.netlify.app" && uri.path.orEmpty() in listOf("", "/")) ||
+        if ((uri.scheme == "https" && uri.host == "westapp.netlify.app" && (uri.path.orEmpty() in listOf("", "/") || uri.path.orEmpty().startsWith("/p/"))) ||
             (uri.scheme == "west" && uri.host == "share")) {
             val songId = westSongId(uri.getQueryParameter("song"))
             val payload = uri.fragment?.takeIf { it.startsWith("playlist=") }?.removePrefix("playlist=")
+            val shortId = sharedPlaylistId(uri)
             lifecycleScope.launch {
                 try {
-                    if (songId != null && payload == null) {
+                    if (songId != null && payload == null && shortId == null) {
                         val song = withContext(Dispatchers.IO) { Innertube.song(songId)?.getOrNull() }
                             ?: error("Song unavailable")
                         val service = snapshotFlow { binder }.filterNotNull().first()
                         service.player.forcePlay(song.asMediaItem)
-                    } else if (payload != null && songId == null) {
-                        val playlist = withContext(Dispatchers.IO) { decodePlaylistLink(payload) }
+                    } else if (songId == null && (payload != null || shortId != null)) {
+                        val playlist = withContext(Dispatchers.IO) {
+                            if (shortId != null) fetchSharedPlaylist(shortId) else decodePlaylistLink(requireNotNull(payload))
+                        }
                         android.app.AlertDialog.Builder(this@MainActivity)
                             .setTitle(playlist.name)
                             .setMessage("Import ${playlist.songs.size} songs into your WEST library?")

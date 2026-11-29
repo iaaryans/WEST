@@ -1,3 +1,4 @@
 Redesigned Library with quick access cards, search and compact tabs.
 Kept New Playlist, Import Playlist and Spotify import directly accessible.
 Added compact sorting controls, playlist list/grid switching and clear empty states.
+Replaced oversized playlist links with short server-backed links and portable-file fallback.
