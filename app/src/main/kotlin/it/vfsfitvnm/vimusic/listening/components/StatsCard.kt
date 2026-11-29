@@ -7,6 +7,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -40,7 +41,8 @@ fun StatsCard(
     Column(
         verticalArrangement = Arrangement.spacedBy(6.dp),
         modifier = modifier
-            .clip(RoundedCornerShape(12.dp))
+            .heightIn(min = 84.dp)
+            .clip(RoundedCornerShape(18.dp))
             .background(colorPalette.background1)
             .padding(all = 14.dp)
     ) {
@@ -52,7 +54,7 @@ fun StatsCard(
                 Image(
                     painter = painterResource(icon),
                     contentDescription = null,
-                    colorFilter = ColorFilter.tint(colorPalette.textSecondary),
+                    colorFilter = ColorFilter.tint(colorPalette.accent),
                     modifier = Modifier.size(14.dp)
                 )
             }
