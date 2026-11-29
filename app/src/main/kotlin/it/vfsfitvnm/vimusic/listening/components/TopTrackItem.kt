@@ -85,7 +85,7 @@ fun TopTrackItem(
                 model = entry.thumbnailUrl?.thumbnail(thumbnailSizePx),
                 contentDescription = null,
                 contentScale = ContentScale.Crop,
-                modifier = Modifier.fillMaxWidth()
+                modifier = Modifier.matchParentSize()
             )
         }
 
@@ -104,7 +104,7 @@ fun TopTrackItem(
                 text = entry.artistsText.orEmpty(),
                 style = typography.xxs.semiBold.secondary,
                 maxLines = 1,
-                overflow = TextOverflow.Clip
+                overflow = TextOverflow.Ellipsis
             )
         }
 
