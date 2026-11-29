@@ -3,7 +3,6 @@ package it.vfsfitvnm.vimusic.ui.screens.home
 import it.vfsfitvnm.vimusic.ui.components.themed.browsePageColor
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.heightIn
-import androidx.compose.runtime.remember
 import it.vfsfitvnm.vimusic.ui.styling.glassSurface
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -129,7 +128,7 @@ fun HomePlaylists(
     }
 
     var grid by rememberSaveable { mutableStateOf(false) }
-    val visible = remember(items, libraryQuery) { items.filter { libraryMatches(libraryQuery, it.playlist.name) } }
+    val visible = if (libraryQuery.isBlank()) items else items.filter { libraryMatches(libraryQuery, it.playlist.name) }
     val thumbnailSizeDp = if (grid) 108.dp else 64.dp
     val thumbnailSizePx = thumbnailSizeDp.px
 

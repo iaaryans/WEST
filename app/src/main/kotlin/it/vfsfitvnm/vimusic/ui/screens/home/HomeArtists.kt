@@ -23,7 +23,6 @@ import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.remember
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.setValue
@@ -71,7 +70,7 @@ fun HomeArtistList(
     val thumbnailSizeDp = Dimensions.thumbnails.song * 2
     val thumbnailSizePx = thumbnailSizeDp.px
 
-    val visible = remember(items, libraryQuery) { items.filter { libraryMatches(libraryQuery, it.name) } }
+    val visible = if (libraryQuery.isBlank()) items else items.filter { libraryMatches(libraryQuery, it.name) }
 
     val lazyGridState = rememberLazyGridState()
 

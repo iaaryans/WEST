@@ -21,7 +21,6 @@ import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.remember
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -69,7 +68,7 @@ fun HomeAlbums(
     val thumbnailSizeDp = Dimensions.thumbnails.song * 2
     val thumbnailSizePx = thumbnailSizeDp.px
 
-    val visible = remember(items, libraryQuery) { items.filter { libraryMatches(libraryQuery, it.title, it.authorsText) } }
+    val visible = if (libraryQuery.isBlank()) items else items.filter { libraryMatches(libraryQuery, it.title, it.authorsText) }
 
     val lazyListState = rememberLazyListState()
 

@@ -23,7 +23,6 @@ import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.text.BasicText
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.remember
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.setValue
@@ -83,7 +82,7 @@ fun HomeSongs(libraryQuery: String = ""
         Database.songs(sortBy, sortOrder).collect { items = it }
     }
 
-    val visible = remember(items, libraryQuery) { items.filter { libraryMatches(libraryQuery, it.title, it.artistsText) } }
+    val visible = if (libraryQuery.isBlank()) items else items.filter { libraryMatches(libraryQuery, it.title, it.artistsText) }
 
     val lazyListState = rememberLazyListState()
 
