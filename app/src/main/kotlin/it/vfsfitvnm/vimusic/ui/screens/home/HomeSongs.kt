@@ -23,6 +23,7 @@ import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.text.BasicText
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.setValue
@@ -64,7 +65,7 @@ import it.vfsfitvnm.vimusic.utils.songSortOrderKey
 @ExperimentalFoundationApi
 @ExperimentalAnimationApi
 @Composable
-fun HomeSongs(
+fun HomeSongs(libraryQuery: String = ""
 ) {
     val (colorPalette, typography, thumbnailShape) = LocalAppearance.current
     val binder = LocalPlayerServiceBinder.current
@@ -82,10 +83,7 @@ fun HomeSongs(
         Database.songs(sortBy, sortOrder).collect { items = it }
     }
 
-    val sortOrderIconRotation by animateFloatAsState(
-        targetValue = if (sortOrder == SortOrder.Ascending) 0f else 180f,
-        animationSpec = tween(durationMillis = 400, easing = LinearEasing)
-    )
+    val visible = remember(items, libraryQuery) { items.filter { libraryMatches(libraryQuery, it.title, it.artistsText) } }
 
     val lazyListState = rememberLazyListState()
 
@@ -103,42 +101,17 @@ fun HomeSongs(
                 key = "header",
                 contentType = 0
             ) {
-                Header(title = "Songs") {
-                    HeaderIconButton(
-                        icon = R.drawable.trending,
-                        color = if (sortBy == SongSortBy.PlayTime) colorPalette.text else colorPalette.textDisabled,
-                        onClick = { sortBy = SongSortBy.PlayTime }
-                    )
+                LibraryCollectionControls("Songs", visible.size, listOf(SongSortBy.DateAdded to "Recently added", SongSortBy.Title to "Alphabetical", SongSortBy.PlayTime to "Play time"),
+                    sortBy, { sortBy = it }, sortOrder == SortOrder.Ascending, { sortOrder = !sortOrder })
+            }
 
-                    HeaderIconButton(
-                        icon = R.drawable.text,
-                        color = if (sortBy == SongSortBy.Title) colorPalette.text else colorPalette.textDisabled,
-                        onClick = { sortBy = SongSortBy.Title }
-                    )
-
-                    HeaderIconButton(
-                        icon = R.drawable.time,
-                        color = if (sortBy == SongSortBy.DateAdded) colorPalette.text else colorPalette.textDisabled,
-                        onClick = { sortBy = SongSortBy.DateAdded }
-                    )
-
-                    Spacer(
-                        modifier = Modifier
-                            .width(2.dp)
-                    )
-
-                    HeaderIconButton(
-                        icon = R.drawable.arrow_up,
-                        color = colorPalette.text,
-                        onClick = { sortOrder = !sortOrder },
-                        modifier = Modifier
-                            .graphicsLayer { rotationZ = sortOrderIconRotation }
-                    )
-                }
+            if (visible.isEmpty()) item(key = "empty") {
+                LibraryEmptyState(if (libraryQuery.isBlank()) "No songs yet" else "No matching songs",
+                    if (libraryQuery.isBlank()) "Songs you play will appear here." else "Try a different search.")
             }
 
             itemsIndexed(
-                items = items,
+                items = visible,
                 key = { _, song -> song.id }
             ) { index, song ->
                 SongItem(
@@ -176,7 +149,7 @@ fun HomeSongs(
                             onClick = {
                                 binder?.stopRadio()
                                 binder?.player?.forcePlayAtIndex(
-                                    items.map(Song::asMediaItem),
+                                    visible.map(Song::asMediaItem),
                                     index
                                 )
                             }
