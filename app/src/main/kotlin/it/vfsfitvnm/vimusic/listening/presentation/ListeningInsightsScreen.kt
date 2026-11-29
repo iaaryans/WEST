@@ -193,7 +193,7 @@ private fun ListeningOverviewTab(
         contentPadding = LocalPlayerAwareWindowInsets.current
             .only(WindowInsetsSides.Vertical + WindowInsetsSides.End)
             .asPaddingValues(),
-        verticalArrangement = Arrangement.spacedBy(16.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp),
         modifier = Modifier
             .background(colorPalette.background0)
             .fillMaxSize()
@@ -337,7 +337,7 @@ internal fun SectionTitle(text: String) {
 @Composable
 internal fun ShowAllButton(
     onClick: () -> Unit,
-    text: String = "Show all"
+    text: String = "Show all ›"
 ) {
     val (colorPalette, typography) = LocalAppearance.current
     BasicText(
