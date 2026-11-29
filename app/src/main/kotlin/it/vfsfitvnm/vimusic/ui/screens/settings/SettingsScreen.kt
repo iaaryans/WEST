@@ -1,5 +1,17 @@
 package it.vfsfitvnm.vimusic.ui.screens.settings
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.background
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.runtime.staticCompositionLocalOf
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.ColorFilter
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.semantics.Role
+import androidx.compose.foundation.selection.toggleable
+import it.vfsfitvnm.vimusic.BuildConfig
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
@@ -63,21 +75,36 @@ fun SettingsScreen(initialSection: Int = 0) {
             Column(Modifier.fillMaxSize().padding(insets.asPaddingValues())) {
                 val goBack: () -> Unit = { if (tabIndex == 0) pop() else if (tabIndex >= 7) onTabChanged(3) else onTabChanged(0) }
                 androidx.activity.compose.BackHandler(enabled = tabIndex != 0, onBack = goBack)
-                IconButton(goBack, R.drawable.chevron_back, LocalAppearance.current.colorPalette.text,
-                    Modifier.padding(12.dp).size(24.dp), description = "Back")
-                CompositionLocalProvider(LocalPlayerAwareWindowInsets provides WindowInsets(0, 0, 0, 0)) {
+                CompositionLocalProvider(
+                    LocalPlayerAwareWindowInsets provides WindowInsets(0, 0, 0, 0),
+                    LocalSettingsBack provides goBack
+                ) {
                     saveableStateHolder.SaveableStateProvider(tabIndex) {
                         when (tabIndex) {
                             0 -> Column(Modifier.verticalScroll(rememberScrollState())) {
-                                Header(title = "Settings")
-                                sections.forEachIndexed { i, label -> SettingsEntry(label, hints[i], onClick = { onTabChanged(i + 1) }) }
+                                SettingsHeader("Settings")
+                                SettingsGroup("Personalization") {
+                                    SettingsEntry(sections[1], hints[1], onClick = { onTabChanged(2) })
+                                    SettingsEntry(sections[0], hints[0], onClick = { onTabChanged(1) })
+                                }
+                                SettingsGroup("App preferences") {
+                                    SettingsEntry(sections[2], hints[2], onClick = { onTabChanged(3) })
+                                    SettingsEntry(sections[3], hints[3], onClick = { onTabChanged(4) })
+                                    SettingsEntry(sections[4], hints[4], onClick = { onTabChanged(5) })
+                                }
+                                SettingsGroup("About") {
+                                    SettingsEntry(sections[5], hints[5], onClick = { onTabChanged(6) })
+                                }
+                                SettingsBrand(Modifier.padding(top = 20.dp, bottom = 24.dp), showVersion = true)
                             }
                             1 -> PlayerSettings()
                             2 -> AppearanceSettings()
                             3 -> Column(Modifier.verticalScroll(rememberScrollState())) {
-                                Header(title = "Storage & backup")
-                                SettingsEntry("Storage", "Manage cached songs and artwork", onClick = { onTabChanged(7) })
-                                SettingsEntry("Backup & restore", "Export or restore your music database", onClick = { onTabChanged(8) })
+                                SettingsHeader("Storage & backup")
+                                SettingsGroup("Manage data") {
+                                    SettingsEntry("Storage", "Manage cached songs and artwork", onClick = { onTabChanged(7) })
+                                    SettingsEntry("Backup & restore", "Export or restore your music database", onClick = { onTabChanged(8) })
+                                }
                             }
                             4 -> PrivacySettings()
                             5 -> OtherSettings()
@@ -164,9 +191,77 @@ fun SwitchSettingEntry(
         text = text,
         isEnabled = isEnabled,
         onClick = { onCheckedChange(!isChecked) },
-        trailingContent = { Switch(isChecked = isChecked) },
-        modifier = modifier
+        trailingContent = { SettingsToggle(isChecked) },
+        modifier = modifier,
+        checked = isChecked
     )
+}
+
+private val LocalSettingsBack = staticCompositionLocalOf<() -> Unit> { {} }
+private val LocalSettingsGrouped = staticCompositionLocalOf { false }
+
+@Composable
+internal fun SettingsHeader(title: String) {
+    val (palette, type) = LocalAppearance.current
+    val back = LocalSettingsBack.current
+    Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 10.dp),
+        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+        Box(Modifier.size(44.dp).clip(CircleShape).background(palette.background1)
+            .clickable(onClickLabel = "Back", onClick = back), contentAlignment = Alignment.Center) {
+            Image(painterResource(R.drawable.chevron_back), "Back", Modifier.size(20.dp),
+                colorFilter = ColorFilter.tint(palette.text))
+        }
+        BasicText(title, style = type.l.semiBold, modifier = Modifier.weight(1f))
+    }
+}
+
+@Composable
+internal fun SettingsGroup(title: String, content: @Composable () -> Unit) {
+    val palette = LocalAppearance.current.colorPalette
+    Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp),
+        verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        SettingsEntryGroupText(title)
+        Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(18.dp)).background(palette.background2),
+            verticalArrangement = Arrangement.spacedBy(1.dp)) {
+            CompositionLocalProvider(LocalSettingsGrouped provides true) { content() }
+        }
+    }
+}
+
+@Composable
+internal fun SettingsBrand(modifier: Modifier = Modifier, showVersion: Boolean = true) {
+    val (palette, type) = LocalAppearance.current
+    Column(modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        Image(painterResource(if (palette.isDark) R.drawable.west_logo_wordmark_dark else R.drawable.west_logo_wordmark_light),
+            "WEST", Modifier.width(112.dp).height(38.dp), contentScale = ContentScale.Fit)
+        if (showVersion) BasicText("v${BuildConfig.VERSION_NAME}", style = type.xxs.secondary)
+    }
+}
+
+private fun settingsIcon(title: String): Int? = when (title) {
+    "Playback & audio", "Equalizer" -> R.drawable.equalizer
+    "Appearance & motion" -> R.drawable.color_palette
+    "Storage & backup", "Storage" -> R.drawable.server
+    "Backup & restore", "Restore" -> R.drawable.sync
+    "Backup" -> R.drawable.download
+    "Privacy & history" -> R.drawable.bookmark
+    "Devices & background playback" -> R.drawable.radio
+    "About & support" -> R.drawable.information
+    "Check for updates" -> R.drawable.download
+    "Aaryan", "Adarsh" -> R.drawable.person
+    else -> null
+}
+
+@Composable
+private fun SettingsToggle(checked: Boolean) {
+    val palette = LocalAppearance.current.colorPalette
+    Box(Modifier.size(width = 42.dp, height = 24.dp).clip(CircleShape)
+        .background(if (checked) palette.accent else palette.text.copy(alpha = 0.16f))
+        .padding(3.dp), contentAlignment = if (checked) Alignment.CenterEnd else Alignment.CenterStart) {
+        Box(Modifier.size(18.dp).background(
+            if (checked) palette.onAccent else palette.textSecondary, CircleShape))
+    }
 }
 
 @Composable
@@ -176,36 +271,35 @@ fun SettingsEntry(
     modifier: Modifier = Modifier,
     onClick: () -> Unit,
     isEnabled: Boolean = true,
+    checked: Boolean? = null,
     trailingContent: (@Composable () -> Unit)? = null
 ) {
-    val (colorPalette, typography) = LocalAppearance.current
-
+    val (palette, typography) = LocalAppearance.current
+    val grouped = LocalSettingsGrouped.current
+    val outer = if (grouped) Modifier else Modifier.padding(horizontal = 16.dp, vertical = 3.dp)
+        .clip(RoundedCornerShape(16.dp))
+    val interaction = if (checked == null) Modifier.clickable(enabled = isEnabled, onClick = onClick)
+        else Modifier.toggleable(value = checked, enabled = isEnabled, role = Role.Switch, onValueChange = { onClick() })
     Row(
-        horizontalArrangement = Arrangement.spacedBy(16.dp),
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
         verticalAlignment = Alignment.CenterVertically,
-        modifier = modifier
-            .clickable(enabled = isEnabled, onClick = onClick)
-            .alpha(if (isEnabled) 1f else 0.5f)
-            .padding(start = 16.dp)
-            .padding(all = 16.dp)
-            .fillMaxWidth()
+        modifier = modifier.then(outer).fillMaxWidth().background(palette.background1)
+            .then(interaction).alpha(if (isEnabled) 1f else 0.5f)
+            .heightIn(min = 56.dp).padding(horizontal = 14.dp, vertical = 12.dp)
     ) {
-        Column(
-            modifier = Modifier
-                .weight(1f)
-        ) {
-            BasicText(
-                text = title,
-                style = typography.xs.semiBold.copy(color = colorPalette.text),
-            )
-
-            BasicText(
-                text = text,
-                style = typography.xs.semiBold.copy(color = colorPalette.textSecondary),
-            )
+        settingsIcon(title)?.let { icon ->
+            Box(Modifier.size(40.dp).clip(RoundedCornerShape(12.dp))
+                .background(palette.accent.copy(alpha = 0.12f)), contentAlignment = Alignment.Center) {
+                Image(painterResource(icon), null, Modifier.size(20.dp), colorFilter = ColorFilter.tint(palette.accent))
+            }
         }
-
-        trailingContent?.invoke()
+        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+            BasicText(title, style = typography.xs.semiBold.copy(color = palette.text))
+            if (text.isNotBlank()) BasicText(text, style = typography.xxs.copy(color = palette.textSecondary))
+        }
+        if (trailingContent != null) trailingContent()
+        else Image(painterResource(R.drawable.chevron_forward), null, Modifier.size(16.dp),
+            colorFilter = ColorFilter.tint(palette.textSecondary))
     }
 }
 
@@ -215,14 +309,9 @@ fun SettingsDescription(
     modifier: Modifier = Modifier,
 ) {
     val (_, typography) = LocalAppearance.current
-
-    BasicText(
-        text = text,
-        style = typography.xxs.secondary,
-        modifier = modifier
-            .padding(start = 16.dp)
-            .padding(horizontal = 16.dp, vertical = 8.dp)
-    )
+    val grouped = LocalSettingsGrouped.current
+    BasicText(text, style = typography.xxs.secondary,
+        modifier = modifier.padding(horizontal = if (grouped) 14.dp else 20.dp, vertical = 10.dp))
 }
 
 @Composable
@@ -230,15 +319,14 @@ fun ImportantSettingsDescription(
     text: String,
     modifier: Modifier = Modifier,
 ) {
-    val (colorPalette, typography) = LocalAppearance.current
-
-    BasicText(
-        text = text,
-        style = typography.xxs.semiBold.color(colorPalette.red),
-        modifier = modifier
-            .padding(start = 16.dp)
-            .padding(horizontal = 16.dp, vertical = 8.dp)
-    )
+    val (palette, typography) = LocalAppearance.current
+    Row(modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp)
+        .clip(RoundedCornerShape(12.dp)).background(palette.red.copy(alpha = 0.10f)).padding(12.dp),
+        horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.Top) {
+        Image(painterResource(R.drawable.alert_circle), null, Modifier.size(20.dp),
+            colorFilter = ColorFilter.tint(palette.red))
+        BasicText(text, style = typography.xxs.copy(color = palette.red), modifier = Modifier.weight(1f))
+    }
 }
 
 @Composable
@@ -249,11 +337,10 @@ fun SettingsEntryGroupText(
     val (colorPalette, typography) = LocalAppearance.current
 
     BasicText(
-        text = title.uppercase(),
+        text = title,
         style = typography.xxs.semiBold.copy(colorPalette.accent),
         modifier = modifier
-            .padding(start = 16.dp)
-            .padding(horizontal = 16.dp)
+            .padding(horizontal = 4.dp)
     )
 }
 
@@ -263,6 +350,6 @@ fun SettingsGroupSpacer(
 ) {
     Spacer(
         modifier = modifier
-            .height(24.dp)
+            .height(8.dp)
     )
 }
