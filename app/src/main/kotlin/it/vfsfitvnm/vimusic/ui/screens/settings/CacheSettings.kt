@@ -2,6 +2,13 @@ package it.vfsfitvnm.vimusic.ui.screens.settings
 
 import android.text.format.Formatter
 import androidx.compose.animation.ExperimentalAnimationApi
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.BasicText
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.unit.dp
+import it.vfsfitvnm.vimusic.utils.semiBold
+import it.vfsfitvnm.vimusic.utils.secondary
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.WindowInsetsSides
@@ -58,62 +65,51 @@ fun CacheSettings() {
                     .asPaddingValues()
             )
     ) {
-        Header(title = "Storage")
-
-        SettingsDescription(text = "When the cache runs out of space, the resources that haven't been accessed for the longest time are cleared")
+        SettingsHeader("Storage")
+        SettingsDescription("Older unused cached resources are cleared when cache limits are reached.")
 
         Coil.imageLoader(context).diskCache?.let { diskCache ->
-            val diskCacheSize = remember(diskCache) {
-                diskCache.size
+            val used = diskCache.size
+            SettingsGroup("Image cache") {
+                CacheUsage(Formatter.formatShortFileSize(context, used), used,
+                    coilDiskCacheMaxSize.bytes.toLong())
+                EnumValueSelectorSettingsEntry(
+                    title = "Max size",
+                    selectedValue = coilDiskCacheMaxSize,
+                    onValueSelected = { coilDiskCacheMaxSize = it }
+                )
             }
-
-            SettingsGroupSpacer()
-
-            SettingsEntryGroupText(title = "IMAGE CACHE")
-
-            SettingsDescription(
-                text = "${
-                    Formatter.formatShortFileSize(
-                        context,
-                        diskCacheSize
-                    )
-                } used (${diskCacheSize * 100 / coilDiskCacheMaxSize.bytes.coerceAtLeast(1)}%)"
-            )
-
-            EnumValueSelectorSettingsEntry(
-                title = "Max size",
-                selectedValue = coilDiskCacheMaxSize,
-                onValueSelected = { coilDiskCacheMaxSize = it }
-            )
         }
-
         binder?.cache?.let { cache ->
-            val diskCacheSize by remember {
-                derivedStateOf {
-                    cache.cacheSpace
-                }
+            val used = cache.cacheSpace
+            SettingsGroup("Song cache") {
+                CacheUsage(Formatter.formatShortFileSize(context, used), used,
+                    if (exoPlayerDiskCacheMaxSize == ExoPlayerDiskCacheMaxSize.Unlimited) null
+                    else exoPlayerDiskCacheMaxSize.bytes.toLong())
+                EnumValueSelectorSettingsEntry(
+                    title = "Max size",
+                    selectedValue = exoPlayerDiskCacheMaxSize,
+                    onValueSelected = { exoPlayerDiskCacheMaxSize = it }
+                )
             }
-
-            SettingsGroupSpacer()
-
-            SettingsEntryGroupText(title = "SONG CACHE")
-
-            SettingsDescription(
-                text = buildString {
-                    append(Formatter.formatShortFileSize(context, diskCacheSize))
-                    append(" used")
-                    when (val size = exoPlayerDiskCacheMaxSize) {
-                        ExoPlayerDiskCacheMaxSize.Unlimited -> {}
-                        else -> append(" (${diskCacheSize * 100 / size.bytes}%)")
-                    }
-                }
-            )
-
-            EnumValueSelectorSettingsEntry(
-                title = "Max size",
-                selectedValue = exoPlayerDiskCacheMaxSize,
-                onValueSelected = { exoPlayerDiskCacheMaxSize = it }
-            )
         }
+    }
+}
+
+
+@Composable
+private fun CacheUsage(label: String, used: Long, limit: Long?) {
+    val (palette, type) = LocalAppearance.current
+    Column(Modifier.fillMaxWidth().background(palette.background1).padding(16.dp),
+        verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        BasicText(label, style = type.xxl.semiBold)
+        if (limit != null && limit > 0L) {
+            val ratio = (used.toDouble() / limit).coerceIn(0.0, 1.0).toFloat()
+            Box(Modifier.fillMaxWidth().height(8.dp).clip(RoundedCornerShape(4.dp))
+                .background(palette.background2)) {
+                Box(Modifier.fillMaxWidth(ratio).height(8.dp).background(palette.accent))
+            }
+            BasicText("${(ratio * 100).toInt()}% of cache limit used", style = type.xxs.secondary)
+        } else BasicText("Used • no fixed cache limit", style = type.xxs.secondary)
     }
 }
