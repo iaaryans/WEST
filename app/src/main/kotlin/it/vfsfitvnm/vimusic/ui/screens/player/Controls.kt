@@ -70,6 +70,8 @@ import it.vfsfitvnm.vimusic.utils.formatAsDuration
 import it.vfsfitvnm.vimusic.utils.rememberPreference
 import it.vfsfitvnm.vimusic.utils.secondary
 import it.vfsfitvnm.vimusic.utils.semiBold
+import it.vfsfitvnm.vimusic.utils.shuffleQueue
+import androidx.compose.foundation.shape.CircleShape
 import it.vfsfitvnm.vimusic.utils.trackLoopEnabledKey
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.launch
@@ -111,27 +113,22 @@ fun Controls(
         Database.likedAt(mediaId).distinctUntilChanged().collect { likedAt = it }
     }
 
-    val shouldBePlayingTransition = updateTransition(shouldBePlaying, label = "shouldBePlaying")
-
-    val playPauseRoundness by shouldBePlayingTransition.animateDp(
-        transitionSpec = { tween(durationMillis = 100, easing = LinearEasing) },
-        label = "playPauseRoundness",
-        targetValueByState = { if (it) 32.dp else 16.dp }
-    )
 
     Column(
         horizontalAlignment = Alignment.CenterHorizontally,
         modifier = modifier
             .fillMaxWidth()
-            .padding(horizontal = 32.dp)
+            .padding(horizontal = 28.dp)
     ) {
         Spacer(
             modifier = Modifier
-                .weight(1f)
+                .weight(0.12f)
         )
 
         // Drive both labels from one stable value, keeping the outgoing track's
         // actual text alive until its transition finishes.
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         AnimatedContent(
             targetState = Triple(mediaId, title.orEmpty(), artist.orEmpty()),
             transitionSpec = {
@@ -140,7 +137,7 @@ fun Controls(
                     fadeIn(tween(240))) with
                     (slideOutVertically(tween(190)) { -it / 6 } + fadeOut(tween(170)))
             },
-            modifier = Modifier.fillMaxWidth()
+            modifier = Modifier.weight(1f)
         ) { metadata ->
             Column {
                 BasicText(
@@ -160,9 +157,40 @@ fun Controls(
             }
         }
 
+            IconButton(
+                icon = if (likedAt == null) R.drawable.heart_outline else R.drawable.heart,
+                color = colorPalette.favoritesIcon,
+                description = if (likedAt == null) "Like song" else "Unlike song",
+                onClick = {
+                    if (!reduce) motionScope.launch {
+                        favoritePulse.snapTo(0.78f)
+                        favoritePulse.animateTo(1f, spring(dampingRatio = 0.55f, stiffness = Spring.StiffnessMedium))
+                    }
+                    val currentMediaItem = binder.player.currentMediaItem
+                    query {
+                        if (Database.like(
+                                mediaId,
+                                if (likedAt == null) System.currentTimeMillis() else null
+                            ) == 0
+                        ) {
+                            currentMediaItem
+                                ?.takeIf { it.mediaId == mediaId }
+                                ?.let {
+                                    Database.insert(currentMediaItem, Song::toggleLike)
+                                }
+                        }
+                    }
+                },
+                modifier = Modifier
+                    .size(44.dp)
+                    .padding(10.dp)
+                    .graphicsLayer { scaleX = favoritePulse.value; scaleY = favoritePulse.value }
+            )
+        }
+
         Spacer(
             modifier = Modifier
-                .weight(0.5f)
+                .weight(0.22f)
         )
 
         SeekBar(
@@ -184,13 +212,16 @@ fun Controls(
                 scrubbingPosition = null
             },
             color = colorPalette.text,
-            backgroundColor = colorPalette.background2,
-            shape = RoundedCornerShape(8.dp)
+            backgroundColor = colorPalette.text.copy(alpha = 0.16f),
+            barHeight = 2.dp,
+            scrubberRadius = 5.dp,
+            modifier = Modifier.height(24.dp),
+            shape = CircleShape
         )
 
         Spacer(
             modifier = Modifier
-                .height(8.dp)
+                .height(2.dp)
         )
 
         Row(
@@ -218,7 +249,7 @@ fun Controls(
 
         Spacer(
             modifier = Modifier
-                .weight(1f)
+                .weight(0.48f)
         )
 
         Row(
@@ -227,32 +258,11 @@ fun Controls(
                 .fillMaxWidth()
         ) {
             IconButton(
-                icon = if (likedAt == null) R.drawable.heart_outline else R.drawable.heart,
-                color = colorPalette.favoritesIcon,
-                onClick = {
-                    if (!reduce) motionScope.launch {
-                        favoritePulse.snapTo(0.78f)
-                        favoritePulse.animateTo(1f, spring(dampingRatio = 0.55f, stiffness = Spring.StiffnessMedium))
-                    }
-                    val currentMediaItem = binder.player.currentMediaItem
-                    query {
-                        if (Database.like(
-                                mediaId,
-                                if (likedAt == null) System.currentTimeMillis() else null
-                            ) == 0
-                        ) {
-                            currentMediaItem
-                                ?.takeIf { it.mediaId == mediaId }
-                                ?.let {
-                                    Database.insert(currentMediaItem, Song::toggleLike)
-                                }
-                        }
-                    }
-                },
-                modifier = Modifier
-                    .weight(1f)
-                    .size(24.dp)
-                    .graphicsLayer { scaleX = favoritePulse.value; scaleY = favoritePulse.value }
+                icon = R.drawable.shuffle,
+                color = colorPalette.textSecondary,
+                description = "Shuffle queue",
+                onClick = { binder.player.shuffleQueue() },
+                modifier = Modifier.weight(1f).size(44.dp).padding(10.dp)
             )
 
             IconButton(
@@ -261,7 +271,8 @@ fun Controls(
                 onClick = binder.player::forceSeekToPrevious,
                 modifier = Modifier
                     .weight(1f)
-                    .size(24.dp)
+                    .size(44.dp)
+                    .padding(10.dp)
             )
 
             Spacer(
@@ -272,7 +283,7 @@ fun Controls(
             Box(
                 modifier = Modifier
                     .graphicsLayer { scaleX = playPulse.value; scaleY = playPulse.value }
-                    .clip(RoundedCornerShape(playPauseRoundness))
+                    .clip(CircleShape)
                     .clickable {
                         if (!reduce) motionScope.launch {
                             playPulse.snapTo(0.87f)
@@ -288,7 +299,7 @@ fun Controls(
                         }
                     }
                     .background(colorPalette.accent)
-                    .size(64.dp)
+                    .size(66.dp)
             ) {
                 Crossfade(
                     targetState = shouldBePlaying,
@@ -320,7 +331,7 @@ fun Controls(
 
             IconButton(
                 icon = R.drawable.infinite,
-                color = if (trackLoopEnabled) colorPalette.text else colorPalette.textDisabled,
+                color = if (trackLoopEnabled) colorPalette.accent else colorPalette.textSecondary,
                 onClick = { trackLoopEnabled = !trackLoopEnabled },
                 modifier = Modifier
                     .weight(1f)
@@ -330,7 +341,7 @@ fun Controls(
 
         Spacer(
             modifier = Modifier
-                .weight(1f)
+                .weight(0.28f)
         )
     }
 }
