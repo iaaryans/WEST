@@ -4,6 +4,18 @@ import android.content.ClipData
 import android.content.Context
 import android.content.Intent
 import android.net.Uri
+import android.graphics.Bitmap
+import android.graphics.Canvas
+import android.graphics.Color
+import android.graphics.Paint
+import android.graphics.Rect
+import android.graphics.RectF
+import android.util.Base64
+import it.vfsfitvnm.vimusic.sharing.SongShareCard
+import it.vfsfitvnm.vimusic.sharing.WEST_SHARE_HOME
+import java.util.zip.GZIPInputStream
+import java.util.zip.GZIPOutputStream
+import java.io.ByteArrayInputStream
 import android.widget.Toast
 import androidx.core.content.FileProvider
 import it.vfsfitvnm.vimusic.Database
@@ -79,6 +91,58 @@ internal fun decodePlaylist(json: String): PortablePlaylist {
     return PortablePlaylist(label(root.getString("name"), "WEST playlist"), songs)
 }
 
+private const val MAX_SHARE_LINK = 6000
+
+internal fun playlistShareLink(content: String): String? {
+    val compressed = ByteArrayOutputStream().apply {
+        GZIPOutputStream(this).use { it.write(content.toByteArray(Charsets.UTF_8)) }
+    }.toByteArray()
+    val encoded = Base64.encodeToString(compressed, Base64.URL_SAFE or Base64.NO_WRAP or Base64.NO_PADDING)
+    return "${WEST_SHARE_HOME}#playlist=$encoded".takeIf { it.length <= MAX_SHARE_LINK }
+}
+
+internal fun decodePlaylistLink(encoded: String): PortablePlaylist {
+    require(encoded.length <= MAX_SHARE_LINK && encoded.matches(Regex("[A-Za-z0-9_-]+")))
+    val bytes = Base64.decode(encoded, Base64.URL_SAFE or Base64.NO_WRAP or Base64.NO_PADDING)
+    val out = ByteArrayOutputStream()
+    GZIPInputStream(ByteArrayInputStream(bytes)).use { input ->
+        val buffer = ByteArray(8192)
+        while (true) {
+            val count = input.read(buffer)
+            if (count < 0) break
+            require(out.size() + count <= MAX_FILE_BYTES)
+            out.write(buffer, 0, count)
+        }
+    }
+    return decodePlaylist(out.toString("UTF-8"))
+}
+
+private suspend fun playlistArtwork(context: Context, songs: List<Song>): Bitmap? {
+    val covers = songs.mapNotNull { publicArtwork(it.thumbnailUrl) }.distinct().take(4)
+    if (covers.isEmpty()) return null
+    val bitmap = Bitmap.createBitmap(800, 800, Bitmap.Config.ARGB_8888)
+    val canvas = Canvas(bitmap)
+    canvas.drawColor(Color.rgb(48, 43, 65))
+    val paint = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG)
+    var loaded = 0
+    for ((index, url) in covers.withIndex()) {
+        val art = SongShareCard.loadArtwork(context, url) ?: continue
+        try {
+            val side = minOf(art.width, art.height)
+            val left = (art.width - side) / 2
+            val top = (art.height - side) / 2
+            val x = (index % 2) * 400f
+            val y = (index / 2) * 400f
+            val destination = if (covers.size == 1) RectF(0f, 0f, 800f, 800f)
+                else RectF(x, y, x + 400f, y + 400f)
+            canvas.drawBitmap(art, Rect(left, top, left + side, top + side), destination, paint)
+            loaded++
+        } finally { art.recycle() }
+    }
+    if (loaded == 0) { bitmap.recycle(); return null }
+    return bitmap
+}
+
 internal suspend fun shareLocalPlaylist(context: Context, playlist: PlaylistWithSongs) {
     try {
         val intent = withContext(Dispatchers.IO) {
@@ -91,10 +155,28 @@ internal suspend fun shareLocalPlaylist(context: Context, playlist: PlaylistWith
             try {
                 file.writeBytes(bytes)
                 val uri = FileProvider.getUriForFile(context, "${context.packageName}.fileprovider", file)
-                Intent(Intent.ACTION_SEND).apply {
-                    type = WEST_PLAYLIST_MIME
-                    putExtra(Intent.EXTRA_STREAM, uri)
-                    clipData = ClipData.newRawUri("WEST playlist", uri)
+                val link = playlistShareLink(content)
+                val art = playlistArtwork(context, playlist.songs)
+                val bitmap = try {
+                    SongShareCard.render(context, art, label(playlist.playlist.name, "WEST playlist"),
+                        "${playlist.songs.size} songs · WEST Playlist", WEST_SHARE_HOME)
+                } finally { art?.recycle() }
+                val card = File.createTempFile("WEST-playlist-card-", ".png", directory)
+                try {
+                    card.outputStream().use { check(bitmap.compress(Bitmap.CompressFormat.PNG, 100, it)) }
+                } finally { bitmap.recycle() }
+                val cardUri = FileProvider.getUriForFile(context, "${context.packageName}.fileprovider", card)
+                if (link != null) Intent(Intent.ACTION_SEND).apply {
+                    type = "image/png"
+                    putExtra(Intent.EXTRA_STREAM, cardUri)
+                    putExtra(Intent.EXTRA_TEXT, "${playlist.playlist.name} · ${playlist.songs.size} songs\n$link")
+                    clipData = ClipData.newRawUri("WEST playlist card", cardUri)
+                    addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                } else Intent(Intent.ACTION_SEND_MULTIPLE).apply {
+                    type = "*/*"
+                    putParcelableArrayListExtra(Intent.EXTRA_STREAM, arrayListOf(cardUri, uri))
+                    putExtra(Intent.EXTRA_TEXT, "Import the attached WEST playlist in Library.\n$WEST_SHARE_HOME")
+                    clipData = ClipData.newRawUri("WEST playlist card", cardUri).apply { addItem(ClipData.Item(uri)) }
                     addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
                 }
             } catch (e: Exception) {
@@ -126,7 +208,10 @@ internal suspend fun importWestPlaylist(context: Context, uri: Uri): Playlist = 
         }
         out.toByteArray()
     } ?: error("Cannot open playlist")
-    val portable = decodePlaylist(String(bytes, Charsets.UTF_8))
+    savePortablePlaylist(decodePlaylist(String(bytes, Charsets.UTF_8)))
+}
+
+internal suspend fun savePortablePlaylist(portable: PortablePlaylist): Playlist = withContext(Dispatchers.IO) {
     var id = -1L
     Database.internal.runInTransaction {
         id = Database.insert(Playlist(name = portable.name))
