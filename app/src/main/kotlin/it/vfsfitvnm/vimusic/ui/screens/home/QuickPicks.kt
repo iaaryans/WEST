@@ -1,5 +1,7 @@
 package it.vfsfitvnm.vimusic.ui.screens.home
 
+import it.vfsfitvnm.vimusic.ui.components.themed.browsePageColor
+
 import it.vfsfitvnm.vimusic.ui.styling.glassSurface
 
 import androidx.compose.foundation.Canvas
@@ -183,7 +185,7 @@ fun QuickPicks(
             LocalHomeSinglePageFits provides (pageWidth + 32.dp <= maxWidth)) {
         LazyColumn(
             state = listState,
-            modifier = Modifier.fillMaxSize().background(palette.background0),
+            modifier = Modifier.fillMaxSize().background(browsePageColor(palette.background0)),
             contentPadding = PaddingValues(
                 top = insets.calculateTopPadding(),
                 bottom = insets.calculateBottomPadding() + 20.dp
