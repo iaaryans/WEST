@@ -28,6 +28,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.platform.LocalContext
@@ -90,6 +91,7 @@ fun QuickPicks(
     onOffline: () -> Unit,
     onAppearance: () -> Unit = onSettings,
     onAbout: () -> Unit = onSettings,
+    onEnergy: () -> Unit = onFind,
 ) {
     val (palette, typography) = LocalAppearance.current
     val binder = LocalPlayerServiceBinder.current
@@ -177,7 +179,7 @@ fun QuickPicks(
 
     BoxWithConstraints(Modifier.fillMaxSize()) {
         val pageWidth = minOf(maxWidth * 0.88f, 440.dp)
-        val cardWidth = minOf(maxWidth * 0.60f, 280.dp)
+        val cardWidth = minOf(maxWidth * 0.62f, 280.dp)
         CompositionLocalProvider(LocalHomeFeedStore provides store,
             LocalHomeSinglePageFits provides (pageWidth + 32.dp <= maxWidth)) {
         LazyColumn(
@@ -221,7 +223,7 @@ fun QuickPicks(
             // The lead shelf uses 3:4 portrait cards with artwork and overlaid labels.
             // Its recommendations come from WEST playback, rather than fake hardcoded songs.
             item(key = "top-picks-title", contentType = "shelf-title") {
-                HomeShelfTitle(HomeShelfPolicy.TOP_PICKS, "A starting point made for your listening")
+                HomeShelfTitle(HomeShelfPolicy.TOP_PICKS)
             }
             item(key = "top-picks", contentType = "portrait-shelf") {
                 Column(Modifier.fillMaxWidth()) {
@@ -229,42 +231,45 @@ fun QuickPicks(
                         contentPadding = PaddingValues(horizontal = 16.dp),
                         horizontalArrangement = Arrangement.spacedBy(14.dp)
                     ) {
+                        relatedAlbums.firstOrNull()?.let { album ->
+                            item(key = "lead-album/${album.key}", contentType = "portrait-card") {
+                                PortraitPickCard("Recommended for you", album.info?.name.orEmpty(),
+                                    album.authors?.joinToString(", ") { it.name.orEmpty() }.orEmpty(),
+                                    album.thumbnail?.url, Color(0xFF69533A), cardWidth,
+                                    onClick = { onAlbumClick(album.key) })
+                            }
+                        }
                         item(key = "station", contentType = "portrait-card") {
-                            PortraitPickCard(
-                                eyebrow = "MADE FOR YOU",
-                                title = "Your Station",
-                                subtitle = "Your favorites and similar music",
-                                artworkUrl = recents.firstOrNull()?.thumbnailUrl ?: trending?.thumbnailUrl,
-                                color = Color(0xFF56345D), width = cardWidth,
+                            PortraitPickCard("Made for you", "Your Station", "",
+                                null, Color(0xFFE52D63), cardWidth, graphic = "station",
                                 onClick = {
                                     val seed = recents.firstOrNull() ?: trending
                                     if (seed != null) playLocal(seed, recents.ifEmpty { listOf(seed) })
-                                    else onFind()
-                                }
-                            )
+                                    else relatedSongs.firstOrNull()?.let(::playOnline) ?: onFind()
+                                })
+                        }
+                        relatedArtists.firstOrNull()?.let { artist ->
+                            item(key = "featured-artist/${artist.key}", contentType = "portrait-card") {
+                                PortraitPickCard("Featured artist", artist.info?.name.orEmpty(),
+                                    artist.subscribersCountText.orEmpty(), artist.thumbnail?.url,
+                                    Color(0xFF47434F), cardWidth, onClick = { onArtistClick(artist.key) })
+                            }
                         }
                         item(key = "discovery", contentType = "portrait-card") {
-                            PortraitPickCard(
-                                eyebrow = "WEST INTELLIGENCE",
-                                title = "Discovery Station",
-                                subtitle = "Find your next favorite song",
-                                artworkUrl = relatedSongs.firstOrNull()?.thumbnail?.url,
-                                color = Color(0xFF244665), width = cardWidth,
-                                onClick = {
-                                    relatedSongs.firstOrNull()?.let(::playOnline) ?: onFind()
-                                }
-                            )
+                            PortraitPickCard("Made for you", "Discovery Station", "",
+                                null, Color(0xFF3730A3), cardWidth, graphic = "discovery",
+                                onClick = { relatedSongs.firstOrNull()?.let(::playOnline) ?: onFind() })
                         }
-                        relatedAlbums.take(3).forEach { album ->
+                        item(key = "energy", contentType = "portrait-card") {
+                            PortraitPickCard("Mood for you", "Energy", "High-energy tracks",
+                                null, Color(0xFF189F42), cardWidth, graphic = "energy", onClick = onEnergy)
+                        }
+                        relatedAlbums.drop(1).take(2).forEach { album ->
                             item(key = "album/${album.key}", contentType = "portrait-card") {
-                                PortraitPickCard(
-                                    eyebrow = "RECOMMENDED ALBUM",
-                                    title = album.info?.name.orEmpty(),
-                                    subtitle = album.authors?.joinToString(", ") { it.name.orEmpty() }.orEmpty(),
-                                    artworkUrl = album.thumbnail?.url,
-                                    color = Color(0xFF45573A), width = cardWidth,
-                                    onClick = { onAlbumClick(album.key) }
-                                )
+                                PortraitPickCard("Recommended album", album.info?.name.orEmpty(),
+                                    album.authors?.joinToString(", ") { it.name.orEmpty() }.orEmpty(),
+                                    album.thumbnail?.url, Color(0xFF45573A), cardWidth,
+                                    onClick = { onAlbumClick(album.key) })
                             }
                         }
                         relatedPlaylists.take(2).forEach { playlist ->
@@ -422,31 +427,63 @@ private fun PortraitPickCard(
     artworkUrl: String?,
     color: Color,
     width: Dp,
+    graphic: String? = null,
     onClick: () -> Unit,
 ) {
     val (_, typography) = LocalAppearance.current
     val (pressSource, pressModifier) = rememberPressMotion()
     val gradient = remember<Brush> { Brush.verticalGradient(listOf(
-        Color.Black.copy(alpha = .24f), Color.Transparent,
-        Color.Black.copy(alpha = .86f)
+        Color.Transparent, Color.Transparent, Color.Black.copy(alpha = .82f)
     )) }
-    Box(
-        Modifier.width(width).then(pressModifier).aspectRatio(3f / 4f)
-            .clip(RoundedCornerShape(12.dp)).background(color)
-            .clickable(interactionSource = pressSource, indication = null, onClick = onClick)
-    ) {
-        if (!artworkUrl.isNullOrBlank()) {
-            SmoothArtwork(url = artworkUrl, targetPixels = 480,
-                modifier = Modifier.fillMaxSize())
+    Box(Modifier.width(width).then(pressModifier).aspectRatio(3f / 4f)
+        .clip(RoundedCornerShape(9.dp)).background(color)
+        .clickable(interactionSource = pressSource, indication = null, onClick = onClick)) {
+        if (graphic != null) {
+            Canvas(Modifier.fillMaxSize()) {
+                val w = size.width
+                val h = size.height
+                if (graphic == "energy") {
+                    val bolt = Path().apply {
+                        moveTo(w * .58f, h * .14f)
+                        lineTo(w * .23f, h * .43f)
+                        lineTo(w * .48f, h * .43f)
+                        lineTo(w * .27f, h * .66f)
+                        lineTo(w * .80f, h * .33f)
+                        lineTo(w * .53f, h * .33f)
+                        close()
+                    }
+                    drawPath(bolt, Color.White.copy(alpha = .8f), style = Stroke(width = 2.dp.toPx()))
+                } else {
+                    val colors = if (graphic == "station") listOf(
+                        Color(0xFFFF9B60), Color(0xFFFF647A), Color(0xFFF13D8B), Color(0xFFDB2672)
+                    ) else listOf(
+                        Color(0xFF6BC8BD), Color(0xFF4598C9), Color(0xFF575BC1), Color(0xFF452C99)
+                    )
+                    colors.forEachIndexed { index, tint ->
+                        val reach = (1f - index * .22f) * w
+                        drawPath(Path().apply {
+                            moveTo(0f, -h * .12f)
+                            lineTo(reach, h * .43f)
+                            lineTo(0f, h * 1.05f)
+                            close()
+                        }, tint.copy(alpha = .88f))
+                    }
+                }
+            }
+            Image(painterResource(R.drawable.west_logo_wordmark_dark), contentDescription = null,
+                modifier = Modifier.align(Alignment.TopEnd).padding(10.dp).width(38.dp).height(18.dp),
+                contentScale = ContentScale.Fit)
+        } else if (!artworkUrl.isNullOrBlank()) {
+            SmoothArtwork(url = artworkUrl, targetPixels = 480, modifier = Modifier.fillMaxSize())
         }
         Box(Modifier.fillMaxSize().background(gradient))
-        BasicText(eyebrow, Modifier.align(Alignment.TopStart).padding(16.dp),
-            style = typography.xxs.semiBold.copy(color = Color.White))
-        Column(Modifier.align(Alignment.BottomStart).padding(16.dp)) {
+        Column(Modifier.align(Alignment.BottomStart).padding(12.dp)) {
+            BasicText(eyebrow, style = typography.xxs.copy(color = Color.White.copy(alpha = .78f)),
+                maxLines = 1, overflow = TextOverflow.Ellipsis)
             BasicText(title, style = typography.l.semiBold.copy(color = Color.White),
                 maxLines = 2, overflow = TextOverflow.Ellipsis)
-            BasicText(subtitle, modifier = Modifier.padding(top = 5.dp),
-                style = typography.xs.copy(color = Color.White.copy(alpha = 0.83f)),
+            if (subtitle.isNotBlank()) BasicText(subtitle, modifier = Modifier.padding(top = 2.dp),
+                style = typography.xs.copy(color = Color.White.copy(alpha = .83f)),
                 maxLines = 2, overflow = TextOverflow.Ellipsis)
         }
     }
