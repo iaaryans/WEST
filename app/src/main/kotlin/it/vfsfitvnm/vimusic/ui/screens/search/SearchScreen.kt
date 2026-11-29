@@ -2,6 +2,8 @@
 
 package it.vfsfitvnm.vimusic.ui.screens.search
 
+import it.vfsfitvnm.vimusic.ui.styling.glassSurface
+
 import android.Manifest
 import android.content.pm.PackageManager
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -69,7 +71,7 @@ fun SearchScreen(initialTextInput: String, onSearch: (String) -> Unit, onViewPla
     PersistMapCleanup(tagPrefix = "search/")
     Column(Modifier.fillMaxSize().padding(insets.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal).asPaddingValues())) {
         Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp)
-            .background(palette.background1.copy(alpha = .90f), CircleShape).padding(horizontal = 4.dp),
+            .background(palette.glassSurface, CircleShape).padding(horizontal = 4.dp),
             verticalAlignment = Alignment.CenterVertically) {
             IconButton(onClick = submit, icon = R.drawable.search, color = palette.textSecondary,
                 modifier = Modifier.padding(12.dp).size(20.dp), description = "Search")
