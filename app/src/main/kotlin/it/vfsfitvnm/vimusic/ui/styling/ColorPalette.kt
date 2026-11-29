@@ -181,9 +181,9 @@ inline val ColorPalette.onOverlayShimmer: Color
 /** Lightweight shared glass treatment: bounded alpha and gradient, no live
  * backdrop capture or per-frame bitmap allocation on scrolling surfaces. */
 val ColorPalette.glassSurface: Color
-    get() = lerp(background0, background2, if (isDark) .58f else .40f).copy(alpha = if (isDark) .92f else .96f)
+    get() = lerp(background0, background2, if (isDark) .58f else .40f).copy(alpha = if (isDark) .58f else .72f)
 
 fun ColorPalette.glassBrush(): Brush = Brush.verticalGradient(listOf(
-    lerp(background1, text, if (isDark) .055f else .025f).copy(alpha = .96f),
+    lerp(background1, text, if (isDark) .055f else .025f).copy(alpha = if (isDark) .74f else .82f),
     glassSurface
 ))
