@@ -20,6 +20,8 @@ import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -117,10 +119,7 @@ fun WestWrappedScreen() {
             modifier = Modifier.fillMaxSize()
         ) {
             item(key = "header", contentType = 0) {
-                Header(
-                    title = "WEST Wrapped",
-                    modifier = Modifier.padding(end = 16.dp)
-                ) {
+                InsightHeader("Wrapped") {
                     HeaderIconButton(
                         icon = R.drawable.calendar,
                         color = colorPalette.text,
@@ -214,6 +213,7 @@ private fun WrappedCard(summary: WrappedSummary) {
             )
             .padding(all = 24.dp)
     ) {
+        InsightLogo(Modifier.width(112.dp).height(34.dp))
         BasicText(
             text = "${summary.year} Wrapped",
             style = typography.xxl.semiBold,
@@ -243,7 +243,7 @@ private fun WrappedCard(summary: WrappedSummary) {
         summary.mostActiveMonth?.let { month ->
             Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                 BasicText(
-                    text = "MOST ACTIVE MONTH",
+                    text = "Most active month",
                     style = typography.xxs.semiBold.secondary
                 )
                 BasicText(
@@ -256,7 +256,7 @@ private fun WrappedCard(summary: WrappedSummary) {
         if (summary.topSongs.isNotEmpty()) {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 BasicText(
-                    text = "TOP SONGS",
+                    text = "Top songs",
                     style = typography.xxs.semiBold.secondary
                 )
                 summary.topSongs.forEachIndexed { index, song ->
@@ -268,6 +268,7 @@ private fun WrappedCard(summary: WrappedSummary) {
                             text = "${index + 1}",
                             style = typography.s.semiBold.let { it.copy(color = colorPalette.accent) }
                         )
+                        InsightArtwork(song.songId, song.thumbnailUrl, song.title ?: song.songId, Modifier.size(40.dp), song = true)
                         Column(modifier = Modifier.weight(1f)) {
                             BasicText(
                                 text = song.title ?: song.songId,
@@ -294,7 +295,7 @@ private fun WrappedCard(summary: WrappedSummary) {
         if (summary.topArtists.isNotEmpty()) {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 BasicText(
-                    text = "TOP ARTISTS",
+                    text = "Top artists",
                     style = typography.xxs.semiBold.secondary
                 )
                 summary.topArtists.forEachIndexed { index, artist ->
@@ -306,6 +307,7 @@ private fun WrappedCard(summary: WrappedSummary) {
                             text = "${index + 1}",
                             style = typography.s.semiBold.let { it.copy(color = colorPalette.accent) }
                         )
+                        InsightArtwork(artist.artistId, artist.thumbnailUrl, artist.name ?: artist.artistId, Modifier.size(40.dp), artist = true)
                         BasicText(
                             text = artist.name ?: artist.artistId,
                             style = typography.xs.semiBold,
@@ -325,7 +327,7 @@ private fun WrappedCard(summary: WrappedSummary) {
         if (summary.topAlbums.isNotEmpty()) {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 BasicText(
-                    text = "TOP ALBUMS",
+                    text = "Top albums",
                     style = typography.xxs.semiBold.secondary
                 )
                 summary.topAlbums.forEachIndexed { index, album ->
@@ -337,6 +339,7 @@ private fun WrappedCard(summary: WrappedSummary) {
                             text = "${index + 1}",
                             style = typography.s.semiBold.let { it.copy(color = colorPalette.accent) }
                         )
+                        InsightArtwork(album.albumId, album.thumbnailUrl, album.title ?: album.albumId, Modifier.size(40.dp))
                         BasicText(
                             text = album.title ?: album.albumId,
                             style = typography.xs.semiBold,
@@ -349,11 +352,6 @@ private fun WrappedCard(summary: WrappedSummary) {
             }
         }
 
-        BasicText(
-            text = "WEST · Listening Insights",
-            style = typography.xxs.secondary.center,
-            modifier = Modifier.fillMaxWidth()
-        )
     }
 }
 
@@ -402,7 +400,8 @@ private fun WrappedStory(summary: WrappedSummary, close: () -> Unit) {
                 }
             }
             Spacer(Modifier.height(14.dp))
-            BasicText("WEST Wrapped · ${summary.year}", style = type.xs.semiBold.secondary)
+            InsightLogo(Modifier.width(100.dp).height(30.dp))
+            BasicText("Wrapped · ${summary.year}", style = type.xs.semiBold.secondary)
             Box(Modifier.weight(1f), contentAlignment = Alignment.CenterStart) {
                 Crossfade(targetState = slides[page]) { slide ->
                     Column {
