@@ -92,6 +92,7 @@ fun QuickPicks(
     onAppearance: () -> Unit = onSettings,
     onAbout: () -> Unit = onSettings,
     onEnergy: () -> Unit = onFind,
+    onOpenPlayer: () -> Unit = {},
 ) {
     val (palette, typography) = LocalAppearance.current
     val binder = LocalPlayerServiceBinder.current
@@ -305,7 +306,7 @@ fun QuickPicks(
             }
             // Subscribes to player events only when its own LazyColumn item is visible.
             // A song/position change no longer recomposes every top-pick and discovery shelf.
-            item(key = "continue-listening", contentType = "playing-shelf") { HomeNowPlayingShelf() }
+            item(key = "continue-listening", contentType = "playing-shelf") { HomeNowPlayingShelf(onOpenPlayer) }
 
             item(key = "taste-discovery", contentType = "song-shelf") { TasteDiscoverySection(tasteFeed.value, pageWidth) }
             item(key = "local-intelligence", contentType = "intelligence-shelf") {
@@ -532,7 +533,7 @@ private fun HomeRecentShelf(recents: List<Song>, pages: List<List<Song>>, width:
 
 /** Only this item reads the player state; the rest of Home stays compose-skippable. */
 @Composable
-private fun HomeNowPlayingShelf() {
+private fun HomeNowPlayingShelf(onOpenPlayer: () -> Unit) {
     val (palette, _) = LocalAppearance.current
     val player = LocalPlayerServiceBinder.current?.player ?: return
     var current by remember(player) { mutableStateOf(player.currentMediaItem) }
@@ -553,7 +554,8 @@ private fun HomeNowPlayingShelf() {
     Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp)
         .background(palette.glassSurface, RoundedCornerShape(16.dp)),
         verticalAlignment = Alignment.CenterVertically) {
-        Box(Modifier.weight(1f)) {
+        Box(Modifier.weight(1f).clip(RoundedCornerShape(16.dp))
+            .clickable(onClickLabel = "Open Now Playing", onClick = onOpenPlayer)) {
             HomeSongRow(item, art)
         }
         IconButton(
