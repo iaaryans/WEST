@@ -95,7 +95,8 @@ fun OnlineSearch(
     onSearch: (String) -> Unit,
     onVoiceSearch: () -> Unit,
     onViewPlaylist: (String) -> Unit,
-    decorationBox: @Composable (@Composable () -> Unit) -> Unit
+    decorationBox: @Composable (@Composable () -> Unit) -> Unit,
+    showHeader: Boolean = true
 ) {
     val context = LocalContext.current
 
@@ -159,7 +160,7 @@ fun OnlineSearch(
     val lazyListState = rememberLazyListState()
 
     Column(Modifier.fillMaxSize()) {
-        Header(
+        if (showHeader) Header(
             titleContent = {
                 BasicTextField(
                     value = textFieldValue,
@@ -222,8 +223,11 @@ fun OnlineSearch(
                 }
             }
         )
+        if (!showHeader && playlistId != null) {
+            SecondaryTextButton(text = "View playlist or album", onClick = { onViewPlaylist(textFieldValue.text) })
+        }
         SearchShortcuts(textFieldValue.text, onSearch)
-        LaunchedEffect(focusRequester) {
+        if (showHeader) LaunchedEffect(focusRequester) {
             focusRequester.requestFocus()
         }
         Box(Modifier.weight(1f)) {
