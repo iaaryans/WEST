@@ -60,7 +60,7 @@ class HomeMoodspaceScrollRegressionTest {
     @Test fun navigatingAndScrollingHomeAndMoodspaceDoesNotCrash() {
         ActivityScenario.launch(MainActivity::class.java).use {
             repeat(3) {
-                assertNotNull(findText("Top Picks for You"))
+                assertNotNull(findText("Top Picks"))
                 tap("Moodspace")
                 assertNotNull(findText("Explore moods & genres"))
                 scrollOnce(AccessibilityNodeInfo.ACTION_SCROLL_FORWARD)
