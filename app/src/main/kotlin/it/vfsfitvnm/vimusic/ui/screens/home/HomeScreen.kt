@@ -132,7 +132,7 @@ fun HomeScreen(onPlaylistUrl: (String) -> Unit) {
                         0 -> QuickPicks(onMix = { mixRoute() }, onFind = { select(2) }, onImport = { spotifyImportRoute() },
                             onAlbumClick = { albumRoute(it) }, onArtistClick = { artistRoute(it) },
                             onPlaylistClick = { playlistRoute(it) }, onInsights = { listeningStatsRoute() },
-                            onSettings = { settingsSection = 0; settingsRoute() }, onAppearance = { settingsSection = 2; settingsRoute() }, onAbout = { settingsSection = 6; settingsRoute() }, onOffline = { builtInPlaylistRoute(BuiltInPlaylist.Offline) })
+                            onSettings = { settingsSection = 0; settingsRoute() }, onAppearance = { settingsSection = 2; settingsRoute() }, onAbout = { settingsSection = 6; settingsRoute() }, onOffline = { builtInPlaylistRoute(BuiltInPlaylist.Offline) }, onEnergy = { searchRoute("High energy workout songs") })
                         1 -> MoodspaceScreen(onBrowseClick = { browseId ->
                             when (MoodspaceSafety.browseTarget(browseId)) {
                                 MoodspaceSafety.BrowseTarget.ALBUM -> albumRoute(browseId)
