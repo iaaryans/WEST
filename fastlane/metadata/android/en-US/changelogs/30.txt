@@ -1,0 +1,2 @@
+Removed the black outer frame from the WEST adaptive launcher icon.
+Refined the red waveform proportions on a clean white background.
