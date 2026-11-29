@@ -53,7 +53,7 @@ import it.vfsfitvnm.vimusic.utils.preferences
 @ExperimentalFoundationApi
 @ExperimentalAnimationApi
 @Composable
-fun HomeScreen(onPlaylistUrl: (String) -> Unit) {
+fun HomeScreen(onPlaylistUrl: (String) -> Unit, onOpenPlayer: () -> Unit = {}) {
     val saveableStateHolder = rememberSaveableStateHolder()
 
     // Navigation is session-only: a new browsing session always starts at Home.
@@ -132,7 +132,7 @@ fun HomeScreen(onPlaylistUrl: (String) -> Unit) {
                         0 -> QuickPicks(onMix = { mixRoute() }, onFind = { select(2) }, onImport = { spotifyImportRoute() },
                             onAlbumClick = { albumRoute(it) }, onArtistClick = { artistRoute(it) },
                             onPlaylistClick = { playlistRoute(it) }, onInsights = { listeningStatsRoute() },
-                            onSettings = { settingsSection = 0; settingsRoute() }, onAppearance = { settingsSection = 2; settingsRoute() }, onAbout = { settingsSection = 6; settingsRoute() }, onOffline = { builtInPlaylistRoute(BuiltInPlaylist.Offline) }, onEnergy = { searchRoute("High energy workout songs") })
+                            onSettings = { settingsSection = 0; settingsRoute() }, onAppearance = { settingsSection = 2; settingsRoute() }, onAbout = { settingsSection = 6; settingsRoute() }, onOffline = { builtInPlaylistRoute(BuiltInPlaylist.Offline) }, onEnergy = { searchRoute("High energy workout songs") }, onOpenPlayer = onOpenPlayer)
                         1 -> MoodspaceScreen(onBrowseClick = { browseId ->
                             when (MoodspaceSafety.browseTarget(browseId)) {
                                 MoodspaceSafety.BrowseTarget.ALBUM -> albumRoute(browseId)
