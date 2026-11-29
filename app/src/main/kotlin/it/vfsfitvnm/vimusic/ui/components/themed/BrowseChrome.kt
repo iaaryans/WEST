@@ -10,6 +10,12 @@ import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.foundation.*
+import androidx.compose.foundation.gestures.detectHorizontalDragGestures
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.selection.selectable
@@ -55,7 +61,7 @@ fun BrowseShell(index: Int, select: (Int) -> Unit, content: @Composable (Int) ->
             animationSpec = spring(dampingRatio = .82f, stiffness = 660f)
         )
         Column(mod.graphicsLayer { scaleX = scale; scaleY = scale }
-            .clip(CircleShape).background(background)
+            .clip(CircleShape).background(if (wide) background else androidx.compose.ui.graphics.Color.Transparent)
             .selectable(selected, role = Role.Tab, onClick = { select(i) }).heightIn(min = 48.dp),
             horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
             Image(painterResource(listOf(R.drawable.home_outline, R.drawable.sparkles, R.drawable.search, R.drawable.library)[i]), null,
@@ -94,10 +100,36 @@ fun BrowseShell(index: Int, select: (Int) -> Unit, content: @Composable (Int) ->
         Box(Modifier.weight(1f)) {
             CompositionLocalProvider(LocalPlayerAwareWindowInsets provides insets.only(WindowInsetsSides.Horizontal + WindowInsetsSides.Top)) { page() }
         }
+        val reduced = LocalReducedMotion.current
+        val currentIndex by rememberUpdatedState(index)
+        val currentSelect by rememberUpdatedState(select)
+        var drag by remember { mutableStateOf<Float?>(null) }
+        val target = drag ?: index.toFloat()
+        val position by animateFloatAsState(target, tween(if (reduced || drag != null) 0 else 250, easing = FastOutSlowInEasing))
         Row(Modifier.fillMaxWidth().padding(insets.only(WindowInsetsSides.Horizontal + WindowInsetsSides.Bottom).asPaddingValues())
-            .padding(horizontal = 10.dp, vertical = 4.dp).background(palette.background1, CircleShape).padding(3.dp)) {
-            repeat(4) { tab(it, Modifier.weight(1f)) }
-        }
+            .padding(horizontal = 10.dp, vertical = 4.dp).clip(CircleShape)
+            .background(palette.background1.copy(alpha = .90f)).padding(3.dp)
+            .drawBehind {
+                val w = size.width / 4f
+                drawRoundRect(palette.accent.copy(alpha = .19f), Offset(w * position, 0f),
+                    Size(w, size.height), CornerRadius(size.height / 2f))
+            }.pointerInput(Unit) {
+                detectHorizontalDragGestures(
+                    onDragStart = { point ->
+                        drag = (point.x / (size.width / 4f) - .5f).coerceIn(0f, 3f)
+                    },
+                    onHorizontalDrag = { change, delta ->
+                        change.consume()
+                        drag = ((drag ?: currentIndex.toFloat()) + delta / (size.width / 4f)).coerceIn(0f, 3f)
+                    },
+                    onDragEnd = {
+                        val next = kotlin.math.round(drag ?: currentIndex.toFloat()).toInt()
+                        currentSelect(next)
+                        drag = null
+                    },
+                    onDragCancel = { drag = null }
+                )
+            }) { repeat(4) { tab(it, Modifier.weight(1f)) } }
     }
 }
 

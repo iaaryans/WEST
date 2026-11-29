@@ -61,6 +61,7 @@ fun HomeScreen(onPlaylistUrl: (String) -> Unit) {
     // reset to Listen Now after process death while homeScreenTabIndexKey (the
     // dedicated persisted key) stayed unused.
     val (index, select) = rememberPreference(homeScreenTabIndexKey, 0)
+    var settingsSection by rememberSaveable { mutableStateOf(0) }
     PersistMapCleanup("home/")
 
     RouteHandler(
@@ -82,7 +83,7 @@ fun HomeScreen(onPlaylistUrl: (String) -> Unit) {
         globalRoutes()
 
         settingsRoute {
-            SettingsScreen()
+            SettingsScreen(settingsSection)
         }
 
         mixRoute { MixScreen(onBack = pop) }
@@ -131,7 +132,7 @@ fun HomeScreen(onPlaylistUrl: (String) -> Unit) {
                         0 -> QuickPicks(onMix = { mixRoute() }, onFind = { select(2) }, onImport = { spotifyImportRoute() },
                             onAlbumClick = { albumRoute(it) }, onArtistClick = { artistRoute(it) },
                             onPlaylistClick = { playlistRoute(it) }, onInsights = { listeningStatsRoute() },
-                            onSettings = { settingsRoute() }, onOffline = { builtInPlaylistRoute(BuiltInPlaylist.Offline) })
+                            onSettings = { settingsSection = 0; settingsRoute() }, onAppearance = { settingsSection = 2; settingsRoute() }, onAbout = { settingsSection = 6; settingsRoute() }, onOffline = { builtInPlaylistRoute(BuiltInPlaylist.Offline) })
                         1 -> MoodspaceScreen(onBrowseClick = { browseId ->
                             when (MoodspaceSafety.browseTarget(browseId)) {
                                 MoodspaceSafety.BrowseTarget.ALBUM -> albumRoute(browseId)

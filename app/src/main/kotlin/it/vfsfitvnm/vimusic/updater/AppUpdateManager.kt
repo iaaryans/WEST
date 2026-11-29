@@ -39,7 +39,18 @@ object AppUpdateManager {
     val state: StateFlow<UpdateUiState> = _state.asStateFlow()
     private val _promptVisible = MutableStateFlow(false)
     val promptVisible: StateFlow<Boolean> = _promptVisible.asStateFlow()
+    private const val PREF_DISMISSED_TAG = "westUpdateDismissedTag"
+    private val _availableRelease = MutableStateFlow<WestRelease?>(null)
+    val availableRelease: StateFlow<WestRelease?> = _availableRelease.asStateFlow()
+    @Volatile private var preferenceContext: Context? = null
     @Volatile private var dismissedTag: String? = null
+
+    fun showPending() {
+        if (_state.value is UpdateUiState.Idle || _state.value is UpdateUiState.Error) {
+            _availableRelease.value?.let { _state.value = UpdateUiState.UpdateAvailable(it) }
+        }
+        _promptVisible.value = true
+    }
     @Volatile private var lastAutoCheck = -MIN_AUTO_CHECK_GAP_MS
     @Volatile private var rateLimitedUntil = 0L
     @Volatile private var awaitingInstallPermission = false
@@ -56,6 +67,8 @@ object AppUpdateManager {
     @Synchronized
     fun checkNow(context: Context, manual: Boolean = true) {
         val app = context.applicationContext
+        preferenceContext = app
+        dismissedTag = app.preferences.getString(PREF_DISMISSED_TAG, null)
         if (manual) _promptVisible.value = true
         val previous = _state.value
         if (previous is UpdateUiState.Checking ||
@@ -74,6 +87,7 @@ object AppUpdateManager {
             try {
                 val release = repository.fetchLatestRelease()
                 if (WestVersion.isNewer(BuildConfig.VERSION_NAME, release.version)) {
+                    _availableRelease.value = release
                     _state.value = UpdateUiState.UpdateAvailable(release)
                     if (app.preferences.getBoolean(PREF_AUTO_CHECK, true) &&
                         dismissedTag != release.rawTagName
@@ -81,6 +95,8 @@ object AppUpdateManager {
                         _promptVisible.value = true
                     }
                 } else {
+                    _availableRelease.value = null
+                    app.preferences.edit { remove(PREF_DISMISSED_TAG) }
                     _state.value = UpdateUiState.UpToDate
                     if (!manual) _promptVisible.value = false
                 }
@@ -105,6 +121,7 @@ object AppUpdateManager {
     fun dismissPrompt() {
         (_state.value as? UpdateUiState.UpdateAvailable)?.let {
             dismissedTag = it.release.rawTagName
+            preferenceContext?.preferences?.edit { putString(PREF_DISMISSED_TAG, it.release.rawTagName) }
         }
         _promptVisible.value = false
     }

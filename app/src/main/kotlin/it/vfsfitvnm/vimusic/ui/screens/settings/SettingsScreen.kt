@@ -44,11 +44,11 @@ import it.vfsfitvnm.vimusic.utils.semiBold
 @ExperimentalFoundationApi
 @ExperimentalAnimationApi
 @Composable
-fun SettingsScreen() {
+fun SettingsScreen(initialSection: Int = 0) {
     val saveableStateHolder = rememberSaveableStateHolder()
 
     val (tabIndex, onTabChanged) = rememberSaveable {
-        mutableStateOf(0)
+        mutableStateOf(initialSection)
     }
 
     RouteHandler(listenToGlobalEmitter = true) {

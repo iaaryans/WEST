@@ -96,34 +96,23 @@ private fun AvailableContent(
     onLater: () -> Unit
 ) {
     val (_, typography) = LocalAppearance.current
-    BasicText(
-        text = "WEST ${release.rawTagName}",
-        style = typography.s.semiBold
-    )
-    Spacer(Modifier.height(4.dp))
-    BasicText(
-        text = "Update available - ${formatMb(release.apkSize)} MB",
-        style = typography.xxs.secondary
-    )
+    BasicText("What's New", style = typography.s.semiBold)
     Spacer(Modifier.height(12.dp))
-    Box(
-        modifier = Modifier
-            .fillMaxWidth()
-            .height(180.dp)
-            .verticalScroll(rememberScrollState())
-    ) {
-        BasicText(
-            text = release.body.ifBlank { "Release notes are available on GitHub." },
-            style = typography.xxs.medium
-        )
+    // Only explicitly listed feature lines are displayed, not release metadata.
+    val features = release.body.lineSequence().map { it.trim() }
+        .filter { it.startsWith("- ") || it.startsWith("* ") || it.startsWith("• ") }
+        .map { it.drop(2).trim() }.filter { it.isNotBlank() }.distinct().toList()
+    if (features.isNotEmpty()) {
+        Column(Modifier.fillMaxWidth().height(180.dp).verticalScroll(rememberScrollState())) {
+            features.forEach { feature ->
+                BasicText("• $feature", style = typography.s, modifier = Modifier.padding(vertical = 4.dp))
+            }
+        }
     }
     Spacer(Modifier.height(16.dp))
-    Row(
-        modifier = Modifier.fillMaxWidth(),
-        horizontalArrangement = Arrangement.SpaceEvenly
-    ) {
+    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly) {
         DialogTextButton(text = "Later", onClick = onLater)
-        DialogTextButton(text = "Update Now", primary = true, onClick = onUpdate)
+        DialogTextButton(text = "Download Update", primary = true, onClick = onUpdate)
     }
 }
 
