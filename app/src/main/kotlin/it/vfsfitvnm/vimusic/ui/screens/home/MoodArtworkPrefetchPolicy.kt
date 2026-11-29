@@ -8,7 +8,8 @@ internal object MoodArtworkPrefetchPolicy {
         categories: List<MoodExploreCategory>,
         columns: Int,
         visibleItemIndices: List<Int>,
-        maxRequests: Int = 6
+        maxRequests: Int = 6,
+        needsArtwork: (MoodExploreCategory) -> Boolean = { true }
     ): List<MoodExploreCategory> {
         if (columns <= 0 || maxRequests <= 0 || visibleItemIndices.isEmpty()) return emptyList()
         val rowCount = (categories.size + columns - 1) / columns
@@ -22,6 +23,7 @@ internal object MoodArtworkPrefetchPolicy {
             .map { categories[it] }
             .filter { it.browseId.isNotBlank() && it.imageUrl == null }
             .distinctBy { it.browseId to it.params }
+            .filter(needsArtwork)
             .take(maxRequests)
             .toList()
     }

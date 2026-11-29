@@ -8,7 +8,12 @@ import org.junit.Test
 
 class SongShareCardTest {
     @Test fun catalogIdProducesPublicLink() {
-        assertEquals("https://music.youtube.com/watch?v=abcdefghijk", songShareLink("abcdefghijk"))
+        assertEquals("https://westapp.netlify.app/?song=abcdefghijk", songShareLink("abcdefghijk"))
+    }
+    @Test fun validatesIncomingSongIds() {
+        assertEquals("abcdefghijk", westSongId("abcdefghijk"))
+        assertNull(westSongId("abcdefghijk/extra"))
+        assertNull(westSongId(null))
     }
     @Test fun privateOrMalformedIdsAreNotShared() {
         assertNull(songShareLink("content://private/music"))

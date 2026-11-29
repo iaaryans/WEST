@@ -70,7 +70,7 @@ internal fun HomeFreshDiscoveries(feed: FreshDiscoveryFeed, width: Dp) {
     val pages = remember(songs) { HomeShelfPolicy.pages(songs) }
     val queue = remember<List<androidx.media3.common.MediaItem>>(songs) { songs.map { it.asMediaItem } }
     if (songs.isEmpty() && !loading) return
-    HomeShelfTitle("Discover more", "A little beyond your usual listening")
+    HomeShelfTitle("Discover More")
     if (songs.isNotEmpty()) {
         val art = Dimensions.thumbnails.song
         HomeSongPages(pages, width, { it.key }) { song ->

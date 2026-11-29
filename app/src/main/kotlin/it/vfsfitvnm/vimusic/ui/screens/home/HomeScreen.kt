@@ -13,6 +13,7 @@ import it.vfsfitvnm.vimusic.ui.components.themed.FilterPage
 import androidx.compose.animation.ExperimentalAnimationApi
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.ui.platform.LocalContext
 import it.vfsfitvnm.compose.persist.PersistMapCleanup
@@ -46,10 +47,8 @@ import it.vfsfitvnm.vimusic.ui.screens.settings.SettingsScreen
 import it.vfsfitvnm.vimusic.ui.screens.settingsRoute
 import it.vfsfitvnm.vimusic.ui.screens.spotify.SpotifyImportScreen
 import it.vfsfitvnm.vimusic.ui.screens.spotify.spotifyImportRoute
-import it.vfsfitvnm.vimusic.utils.homeScreenTabIndexKey
 import it.vfsfitvnm.vimusic.utils.pauseSearchHistoryKey
 import it.vfsfitvnm.vimusic.utils.preferences
-import it.vfsfitvnm.vimusic.utils.rememberPreference
 
 @ExperimentalFoundationApi
 @ExperimentalAnimationApi
@@ -57,14 +56,15 @@ import it.vfsfitvnm.vimusic.utils.rememberPreference
 fun HomeScreen(onPlaylistUrl: (String) -> Unit) {
     val saveableStateHolder = rememberSaveableStateHolder()
 
-    // Regression fix: this used a plain rememberSaveable, so the selected tab
-    // reset to Listen Now after process death while homeScreenTabIndexKey (the
-    // dedicated persisted key) stayed unused.
-    val (index, select) = rememberPreference(homeScreenTabIndexKey, 0)
+    // Navigation is session-only: a new browsing session always starts at Home.
+    val (index, select) = remember { mutableStateOf(0) }
+    var route by remember { mutableStateOf<Route?>(null) }
     var settingsSection by rememberSaveable { mutableStateOf(0) }
     PersistMapCleanup("home/")
 
     RouteHandler(
+        route = route,
+        onRouteChanged = { route = it },
         listenToGlobalEmitter = true,
         transitionSpec = {
             when {
@@ -132,7 +132,7 @@ fun HomeScreen(onPlaylistUrl: (String) -> Unit) {
                         0 -> QuickPicks(onMix = { mixRoute() }, onFind = { select(2) }, onImport = { spotifyImportRoute() },
                             onAlbumClick = { albumRoute(it) }, onArtistClick = { artistRoute(it) },
                             onPlaylistClick = { playlistRoute(it) }, onInsights = { listeningStatsRoute() },
-                            onSettings = { settingsSection = 0; settingsRoute() }, onAppearance = { settingsSection = 2; settingsRoute() }, onAbout = { settingsSection = 6; settingsRoute() }, onOffline = { builtInPlaylistRoute(BuiltInPlaylist.Offline) })
+                            onSettings = { settingsSection = 0; settingsRoute() }, onAppearance = { settingsSection = 2; settingsRoute() }, onAbout = { settingsSection = 6; settingsRoute() }, onOffline = { builtInPlaylistRoute(BuiltInPlaylist.Offline) }, onEnergy = { searchRoute("High energy workout songs") })
                         1 -> MoodspaceScreen(onBrowseClick = { browseId ->
                             when (MoodspaceSafety.browseTarget(browseId)) {
                                 MoodspaceSafety.BrowseTarget.ALBUM -> albumRoute(browseId)

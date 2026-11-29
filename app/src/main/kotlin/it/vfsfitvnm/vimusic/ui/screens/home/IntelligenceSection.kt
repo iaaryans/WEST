@@ -44,8 +44,7 @@ internal fun IntelligenceSection(state: IntelligenceSnapshot, width: Dp, redisco
     if (entries.isEmpty()) return
     val pages = remember(entries) { HomeShelfPolicy.pages(entries) }
     val queue = remember<List<androidx.media3.common.MediaItem>>(entries) { entries.map { it.song.asMediaItem } }
-    HomeShelfTitle(if (rediscover) "Forgotten gems" else "Made for you",
-        if (rediscover) "Songs worth hearing again" else "Your evolving listening profile")
+    HomeShelfTitle(if (rediscover) "Forgotten Gems" else "Made for You")
     HomeSongPages(pages, width, { it.song.id }) { entry ->
         HomeSongRow(song = entry.song, thumbnailSize = art,
             modifier = Modifier.clickable { binder?.playSmartQueue(entry.song.asMediaItem, queue) })

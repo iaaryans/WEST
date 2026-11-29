@@ -63,7 +63,7 @@ fun SearchScreen(initialTextInput: String, onSearch: (String) -> Unit, onViewPla
     if (voiceVisible) VoiceSearchDialog(onDismiss = { voiceVisible = false }, onSearch = {
         voiceVisible = false
         value = TextFieldValue(it, TextRange(it.length))
-        if (mode != 1) onSearch(it)
+        mode = 0
     })
     val submit: () -> Unit = {
         if (value.text.isNotBlank() && mode != 1) onSearch(value.text.trim())

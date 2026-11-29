@@ -1,5 +1,7 @@
 package it.vfsfitvnm.vimusic.ui.screens.home
 
+import it.vfsfitvnm.vimusic.ui.components.themed.browsePageColor
+
 import it.vfsfitvnm.vimusic.ui.styling.glassSurface
 
 import android.util.Log
@@ -57,7 +59,7 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.delay
-import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.flow.collect
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.supervisorScope
 
@@ -193,47 +195,45 @@ internal fun MoodspaceScreen(onBack: (() -> Unit)? = null, onBrowseClick: (Strin
     val imageKey: (MoodExploreCategory) -> String = { MoodspaceSafety.categoryId(it) }
     val songQueue = remember(songs) { songs.map { it.asMediaItem } }
     val screenPadding = LocalPlayerAwareWindowInsets.current.asPaddingValues()
-    BoxWithConstraints(Modifier.fillMaxSize().background(palette.background0)) {
+    BoxWithConstraints(Modifier.fillMaxSize().background(browsePageColor(palette.background0))) {
         val columns = (((maxWidth - 32.dp + 12.dp) / (220.dp + 12.dp)).toInt()).coerceIn(2, 6)
         val rows = remember<List<List<MoodExploreCategory>>>(sorted, columns) { sorted.chunked(columns) }
-        // Only resolve covers for rows actually on screen (plus the next row).
-        // During a fling the work is cancelled; the tinted cards remain visible.
+        // Resolve visible rows immediately, including during scrolling. Complete bounded batches
+        // instead of cancelling in-flight requests each time the viewport moves.
         LaunchedEffect(selectedKey, rows, columns, refresh) {
             if (selectedKey != null) return@LaunchedEffect
-            snapshotFlow {
-                listState.isScrollInProgress to
-                    listState.layoutInfo.visibleItemsInfo.map { it.index }
-            }.distinctUntilChanged().collectLatest { (scrolling, visible) ->
-                if (scrolling || visible.isEmpty()) return@collectLatest
-                delay(170) // Do not compete with scrolling/frame composition.
-                val planned = MoodArtworkPrefetchPolicy.visible(
-                    sorted, columns, visible, maxRequests = 6
-                ).filter { category ->
-                    val id = imageKey(category)
-                    category.imageUrl == null && category.browseId.isNotBlank() &&
-                        id !in artwork && id !in attemptedArtworks
-                }
-                supervisorScope {
-                    planned.map { category ->
-                        async {
+            snapshotFlow { listState.layoutInfo.visibleItemsInfo.map { it.index } }
+                .distinctUntilChanged().collect { visible ->
+                    if (visible.isEmpty()) return@collect
+                    val planned = MoodArtworkPrefetchPolicy.visible(
+                        sorted, columns, visible, maxRequests = 12,
+                        needsArtwork = { category ->
                             val id = imageKey(category)
-                            if (!attemptedArtworks.add(id)) return@async
-                            var completed = false
-                            try {
-                                val cover = MusicBrowseCache.categoryArtwork(category)
-                                if (!cover.isNullOrBlank()) artwork[id] = cover
-                                completed = true
-                            } catch (cancel: CancellationException) { throw cancel }
-                            catch (error: Exception) {
-                                Log.w("WEST_Moodspace", "Artwork fallback: ${category.title}", error)
-                                completed = true
-                            } finally {
-                                if (!completed) attemptedArtworks.remove(id)
-                            }
+                            id !in artwork && id !in attemptedArtworks &&
+                                MusicBrowseCache.peekCategoryArtwork(category) == null
                         }
-                    }.awaitAll()
+                    )
+                    supervisorScope {
+                        planned.map { category ->
+                            async {
+                                val id = imageKey(category)
+                                if (!attemptedArtworks.add(id)) return@async
+                                var completed = false
+                                try {
+                                    val cover = MusicBrowseCache.categoryArtwork(category)
+                                    if (!cover.isNullOrBlank()) artwork[id] = cover
+                                    completed = true
+                                } catch (cancel: CancellationException) { throw cancel }
+                                catch (error: Exception) {
+                                    Log.w("WEST_Moodspace", "Artwork fallback: ${category.title}", error)
+                                    completed = true
+                                } finally {
+                                    if (!completed) attemptedArtworks.remove(id)
+                                }
+                            }
+                        }.awaitAll()
+                    }
                 }
-            }
         }
         LazyColumn(
             state = listState,

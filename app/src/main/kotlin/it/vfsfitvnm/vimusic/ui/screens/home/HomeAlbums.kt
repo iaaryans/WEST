@@ -1,5 +1,7 @@
 package it.vfsfitvnm.vimusic.ui.screens.home
 
+import it.vfsfitvnm.vimusic.ui.components.themed.browsePageColor
+
 import androidx.compose.animation.ExperimentalAnimationApi
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.animateFloatAsState
@@ -78,7 +80,7 @@ fun HomeAlbums(
             contentPadding = LocalPlayerAwareWindowInsets.current
                 .only(WindowInsetsSides.Vertical + WindowInsetsSides.End).asPaddingValues(),
             modifier = Modifier
-                .background(colorPalette.background0)
+                .background(browsePageColor(colorPalette.background0))
                 .fillMaxSize()
         ) {
             item(

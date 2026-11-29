@@ -1,4 +1,6 @@
 package it.vfsfitvnm.vimusic.ui.screens.home
+
+import it.vfsfitvnm.vimusic.ui.components.themed.browsePageColor
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -34,6 +36,14 @@ import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.ui.platform.LocalContext
+import android.widget.Toast
+import it.vfsfitvnm.vimusic.ui.screens.localplaylist.importWestPlaylist
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.CancellationException
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -76,6 +86,17 @@ fun HomePlaylists(
 
 ) {
     val (colorPalette, typography) = LocalAppearance.current
+    val context = LocalContext.current
+    val importScope = rememberCoroutineScope()
+    val importPlaylist = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        if (uri != null) importScope.launch {
+            try {
+                val playlist = importWestPlaylist(context, uri)
+                onPlaylistClick(playlist)
+            } catch (e: CancellationException) { throw e }
+            catch (e: Exception) { Toast.makeText(context, "Invalid WEST playlist file", Toast.LENGTH_SHORT).show() }
+        }
+    }
 
     var isCreatingANewPlaylist by rememberSaveable {
         mutableStateOf(false)
@@ -126,11 +147,12 @@ fun HomePlaylists(
             ),
             modifier = Modifier
                 .fillMaxSize()
-                .background(colorPalette.background0)
+                .background(browsePageColor(colorPalette.background0))
         ) {
             item(key = "header", contentType = 0, span = { GridItemSpan(maxLineSpan) }) {
                 Header(title = "Playlists") {
                     HeaderIconButton(icon = R.drawable.add, color = colorPalette.accent, description = "New playlist", onClick = { isCreatingANewPlaylist = true })
+                    HeaderIconButton(icon = R.drawable.download, color = colorPalette.text, description = "Import WEST playlist", onClick = { importPlaylist.launch(arrayOf("*/*")) })
                     Spacer(
                         modifier = Modifier
                             .weight(1f)

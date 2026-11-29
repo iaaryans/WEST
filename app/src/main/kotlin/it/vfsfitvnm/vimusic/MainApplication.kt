@@ -2,6 +2,7 @@ package it.vfsfitvnm.vimusic
 
 import android.app.Application
 import coil.ImageLoader
+import it.vfsfitvnm.vimusic.ui.performance.MusicBrowseCache
 import coil.ImageLoaderFactory
 import coil.disk.DiskCache
 import it.vfsfitvnm.vimusic.enums.CoilDiskCacheMaxSize
@@ -16,6 +17,7 @@ class MainApplication : Application(), ImageLoaderFactory {
     override fun onCreate() {
         super.onCreate()
         DatabaseInitializer()
+        MusicBrowseCache.initialize(this)
         WestAnalytics.initialize(this, "A-EU-0738338387")
         WestAnalytics.trackEvent("app_started")
         AppUpdateManager.cleanupStaleApks(this)

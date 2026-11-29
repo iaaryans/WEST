@@ -46,6 +46,7 @@ import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.key
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -90,6 +91,11 @@ import it.vfsfitvnm.vimusic.ui.screens.artistRoute
 import it.vfsfitvnm.vimusic.ui.screens.home.HomeScreen
 import it.vfsfitvnm.vimusic.ui.screens.player.Player
 import it.vfsfitvnm.vimusic.ui.screens.playlistRoute
+import it.vfsfitvnm.vimusic.ui.screens.localPlaylistRoute
+import it.vfsfitvnm.vimusic.sharing.westSongId
+import it.vfsfitvnm.vimusic.ui.screens.localplaylist.decodePlaylistLink
+import it.vfsfitvnm.vimusic.ui.screens.localplaylist.savePortablePlaylist
+import kotlinx.coroutines.CancellationException
 import it.vfsfitvnm.vimusic.ui.styling.Appearance
 import it.vfsfitvnm.vimusic.ui.styling.Dimensions
 import it.vfsfitvnm.vimusic.ui.styling.LocalAppearance
@@ -134,9 +140,13 @@ class MainActivity : ComponentActivity(), PersistMapOwner {
 
     override lateinit var persistMap: PersistMap
     private var updatePollJob: Job? = null
+    private var browseSession by mutableStateOf(0)
+    private var hasStartedBrowsingSession = false
 
     override fun onStart() {
         super.onStart()
+        if (hasStartedBrowsingSession) browseSession++
+        hasStartedBrowsingSession = true
         bindService(intent<PlayerService>(), serviceConnection, Context.BIND_AUTO_CREATE)
     }
 
@@ -417,11 +427,13 @@ class MainActivity : ComponentActivity(), PersistMapOwner {
                                 }
                             )
                     ) {
-                        HomeScreen(
-                            onPlaylistUrl = { url ->
-                                onNewIntent(Intent.parseUri(url, 0))
-                            }
-                        )
+                        key(browseSession) {
+                            HomeScreen(
+                                onPlaylistUrl = { url ->
+                                    onNewIntent(Intent.parseUri(url, 0))
+                                }
+                            )
+                        }
                     }
 
                     Player(
@@ -503,6 +515,44 @@ class MainActivity : ComponentActivity(), PersistMapOwner {
 
         intent.data = null
         this.intent = null
+
+        if ((uri.scheme == "https" && uri.host == "westapp.netlify.app" && uri.path.orEmpty() in listOf("", "/")) ||
+            (uri.scheme == "west" && uri.host == "share")) {
+            val songId = westSongId(uri.getQueryParameter("song"))
+            val payload = uri.fragment?.takeIf { it.startsWith("playlist=") }?.removePrefix("playlist=")
+            lifecycleScope.launch {
+                try {
+                    if (songId != null && payload == null) {
+                        val song = withContext(Dispatchers.IO) { Innertube.song(songId)?.getOrNull() }
+                            ?: error("Song unavailable")
+                        val service = snapshotFlow { binder }.filterNotNull().first()
+                        service.player.forcePlay(song.asMediaItem)
+                    } else if (payload != null && songId == null) {
+                        val playlist = withContext(Dispatchers.IO) { decodePlaylistLink(payload) }
+                        android.app.AlertDialog.Builder(this@MainActivity)
+                            .setTitle(playlist.name)
+                            .setMessage("Import ${playlist.songs.size} songs into your WEST library?")
+                            .setNegativeButton("Cancel", null)
+                            .setPositiveButton("Import") { _, _ ->
+                                lifecycleScope.launch {
+                                    try {
+                                        val saved = savePortablePlaylist(playlist)
+                                        Toast.makeText(this@MainActivity, "Playlist imported", Toast.LENGTH_SHORT).show()
+                                        localPlaylistRoute.ensureGlobal(saved.id)
+                                    } catch (e: CancellationException) { throw e }
+                                    catch (e: Exception) {
+                                        Toast.makeText(this@MainActivity, "Couldn't import playlist", Toast.LENGTH_SHORT).show()
+                                    }
+                                }
+                            }.show()
+                    } else error("Invalid WEST share link")
+                } catch (e: CancellationException) { throw e }
+                catch (e: Exception) {
+                    Toast.makeText(this@MainActivity, "Couldn't open WEST share link", Toast.LENGTH_SHORT).show()
+                }
+            }
+            return
+        }
 
         Toast.makeText(this, "Opening url...", Toast.LENGTH_SHORT).show()
 

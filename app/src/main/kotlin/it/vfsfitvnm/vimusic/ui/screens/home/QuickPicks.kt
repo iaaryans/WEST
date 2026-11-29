@@ -1,13 +1,12 @@
 package it.vfsfitvnm.vimusic.ui.screens.home
 
+import it.vfsfitvnm.vimusic.ui.components.themed.browsePageColor
+
 import it.vfsfitvnm.vimusic.ui.styling.glassSurface
 
 import androidx.compose.foundation.Canvas
 import androidx.compose.ui.graphics.drawscope.Stroke
-import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.window.Popup
-import androidx.compose.ui.window.PopupProperties
 import it.vfsfitvnm.vimusic.updater.AppUpdateManager
 import it.vfsfitvnm.vimusic.updater.UpdateUiState
 import androidx.compose.animation.ExperimentalAnimationApi
@@ -29,6 +28,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.platform.LocalContext
@@ -91,10 +91,22 @@ fun QuickPicks(
     onOffline: () -> Unit,
     onAppearance: () -> Unit = onSettings,
     onAbout: () -> Unit = onSettings,
+    onEnergy: () -> Unit = onFind,
 ) {
     val (palette, typography) = LocalAppearance.current
     val binder = LocalPlayerServiceBinder.current
     val menuState = LocalMenuState.current
+    val artworkContext = LocalContext.current.applicationContext
+    LaunchedEffect(artworkContext) {
+        kotlinx.coroutines.delay(1500)
+        try {
+            it.vfsfitvnm.vimusic.ui.performance.MusicBrowseCache.warmMoodspace(artworkContext)
+        } catch (cancel: kotlinx.coroutines.CancellationException) {
+            throw cancel
+        } catch (_: Exception) {
+            // Prefetch is optional; normal Moodspace loading remains available.
+        }
+    }
 
     var trending by persist<Song?>("home/trending")
     var relatedPageResult by persist<Result<Innertube.RelatedPage?>?>("home/relatedPageResult")
@@ -178,12 +190,12 @@ fun QuickPicks(
 
     BoxWithConstraints(Modifier.fillMaxSize()) {
         val pageWidth = minOf(maxWidth * 0.88f, 440.dp)
-        val cardWidth = minOf(maxWidth * 0.60f, 280.dp)
+        val cardWidth = minOf(maxWidth * 0.62f, 280.dp)
         CompositionLocalProvider(LocalHomeFeedStore provides store,
             LocalHomeSinglePageFits provides (pageWidth + 32.dp <= maxWidth)) {
         LazyColumn(
             state = listState,
-            modifier = Modifier.fillMaxSize().background(palette.background0),
+            modifier = Modifier.fillMaxSize().background(browsePageColor(palette.background0)),
             contentPadding = PaddingValues(
                 top = insets.calculateTopPadding(),
                 bottom = insets.calculateBottomPadding() + 20.dp
@@ -209,11 +221,9 @@ fun QuickPicks(
                                 alignment = Alignment.CenterStart,
                                 contentScale = ContentScale.Fit
                             )
-                            Spacer(Modifier.height(2.dp))
-                            BasicText("Listen now", style = typography.xs.secondary)
                         }
                         Row(verticalAlignment = Alignment.CenterVertically) {
-                            WestHomeActions(onSettings, onInsights, onAppearance, onAbout)
+                            WestHomeActions(onSettings, onInsights)
                         }
                     }
                 }
@@ -222,7 +232,7 @@ fun QuickPicks(
             // The lead shelf uses 3:4 portrait cards with artwork and overlaid labels.
             // Its recommendations come from WEST playback, rather than fake hardcoded songs.
             item(key = "top-picks-title", contentType = "shelf-title") {
-                HomeShelfTitle(HomeShelfPolicy.TOP_PICKS, "A starting point made for your listening")
+                HomeShelfTitle(HomeShelfPolicy.TOP_PICKS)
             }
             item(key = "top-picks", contentType = "portrait-shelf") {
                 Column(Modifier.fillMaxWidth()) {
@@ -230,48 +240,51 @@ fun QuickPicks(
                         contentPadding = PaddingValues(horizontal = 16.dp),
                         horizontalArrangement = Arrangement.spacedBy(14.dp)
                     ) {
+                        relatedAlbums.firstOrNull()?.let { album ->
+                            item(key = "lead-album/${album.key}", contentType = "portrait-card") {
+                                PortraitPickCard("", album.info?.name.orEmpty(),
+                                    album.authors?.joinToString(", ") { it.name.orEmpty() }.orEmpty(),
+                                    album.thumbnail?.url, Color(0xFF69533A), cardWidth,
+                                    onClick = { onAlbumClick(album.key) })
+                            }
+                        }
                         item(key = "station", contentType = "portrait-card") {
-                            PortraitPickCard(
-                                eyebrow = "MADE FOR YOU",
-                                title = "Your Station",
-                                subtitle = "Your favorites and similar music",
-                                artworkUrl = recents.firstOrNull()?.thumbnailUrl ?: trending?.thumbnailUrl,
-                                color = Color(0xFF56345D), width = cardWidth,
+                            PortraitPickCard("Made for you", "Your Station", "",
+                                null, Color(0xFFE52D63), cardWidth, graphic = "station",
                                 onClick = {
                                     val seed = recents.firstOrNull() ?: trending
                                     if (seed != null) playLocal(seed, recents.ifEmpty { listOf(seed) })
-                                    else onFind()
-                                }
-                            )
+                                    else relatedSongs.firstOrNull()?.let(::playOnline) ?: onFind()
+                                })
+                        }
+                        relatedArtists.firstOrNull()?.let { artist ->
+                            item(key = "featured-artist/${artist.key}", contentType = "portrait-card") {
+                                PortraitPickCard("", artist.info?.name.orEmpty(),
+                                    artist.subscribersCountText.orEmpty(), artist.thumbnail?.url,
+                                    Color(0xFF47434F), cardWidth, onClick = { onArtistClick(artist.key) })
+                            }
                         }
                         item(key = "discovery", contentType = "portrait-card") {
-                            PortraitPickCard(
-                                eyebrow = "WEST INTELLIGENCE",
-                                title = "Discovery Station",
-                                subtitle = "Find your next favorite song",
-                                artworkUrl = relatedSongs.firstOrNull()?.thumbnail?.url,
-                                color = Color(0xFF244665), width = cardWidth,
-                                onClick = {
-                                    relatedSongs.firstOrNull()?.let(::playOnline) ?: onFind()
-                                }
-                            )
+                            PortraitPickCard("Made for you", "Discovery Station", "",
+                                null, Color(0xFF3730A3), cardWidth, graphic = "discovery",
+                                onClick = { relatedSongs.firstOrNull()?.let(::playOnline) ?: onFind() })
                         }
-                        relatedAlbums.take(3).forEach { album ->
+                        item(key = "energy", contentType = "portrait-card") {
+                            PortraitPickCard("", "Energy", "",
+                                null, Color(0xFF189F42), cardWidth, graphic = "energy", onClick = onEnergy)
+                        }
+                        relatedAlbums.drop(1).take(2).forEach { album ->
                             item(key = "album/${album.key}", contentType = "portrait-card") {
-                                PortraitPickCard(
-                                    eyebrow = "RECOMMENDED ALBUM",
-                                    title = album.info?.name.orEmpty(),
-                                    subtitle = album.authors?.joinToString(", ") { it.name.orEmpty() }.orEmpty(),
-                                    artworkUrl = album.thumbnail?.url,
-                                    color = Color(0xFF45573A), width = cardWidth,
-                                    onClick = { onAlbumClick(album.key) }
-                                )
+                                PortraitPickCard("", album.info?.name.orEmpty(),
+                                    album.authors?.joinToString(", ") { it.name.orEmpty() }.orEmpty(),
+                                    album.thumbnail?.url, Color(0xFF45573A), cardWidth,
+                                    onClick = { onAlbumClick(album.key) })
                             }
                         }
                         relatedPlaylists.take(2).forEach { playlist ->
                             item(key = "playlist/${playlist.key}", contentType = "portrait-card") {
                                 PortraitPickCard(
-                                    eyebrow = "PICKED FOR YOU",
+                                    eyebrow = "",
                                     title = playlist.info?.name.orEmpty(),
                                     subtitle = playlist.channel?.name.orEmpty(),
                                     artworkUrl = playlist.thumbnail?.url,
@@ -286,7 +299,7 @@ fun QuickPicks(
 
             if (recents.isNotEmpty()) {
                 item(key = "recents-title", contentType = "shelf-title") {
-                    HomeShelfTitle(HomeShelfPolicy.RECENTS, "Pick up where you left off")
+                    HomeShelfTitle(HomeShelfPolicy.RECENTS)
                 }
                 item(key = "recents", contentType = "song-shelf") { HomeRecentShelf(recents, recentPages, pageWidth) }
             }
@@ -304,7 +317,7 @@ fun QuickPicks(
             item(key = "fresh-discoveries", contentType = "song-shelf") { HomeFreshDiscoveries(freshFeed.value, pageWidth) }
 
             item(key = "quick-picks-title", contentType = "shelf-title") {
-                HomeShelfTitle(HomeShelfPolicy.QUICK_PICKS, "Music related to what you listen to")
+                HomeShelfTitle(HomeShelfPolicy.QUICK_PICKS)
             }
             item(key = "quick-picks", contentType = "song-shelf") {
                 if (relatedSongs.isNotEmpty() || trending != null) {
@@ -345,7 +358,7 @@ fun QuickPicks(
             }
 
             relatedAlbums.takeIf { it.isNotEmpty() }?.let { albums ->
-                item(key = "albums-title", contentType = "shelf-title") { HomeShelfTitle("Related albums") }
+                item(key = "albums-title", contentType = "shelf-title") { HomeShelfTitle("Related Albums") }
                 item(key = "albums", contentType = "album-shelf") {
                     HomeHorizontalRow(horizontalArrangement = Arrangement.spacedBy(14.dp),
                         contentPadding = PaddingValues(horizontal = 16.dp)) {
@@ -357,7 +370,7 @@ fun QuickPicks(
                 }
             }
             relatedArtists.takeIf { it.isNotEmpty() }?.let { artists ->
-                item(key = "artists-title", contentType = "shelf-title") { HomeShelfTitle("Similar artists") }
+                item(key = "artists-title", contentType = "shelf-title") { HomeShelfTitle("Similar Artists") }
                 item(key = "artists", contentType = "artist-shelf") {
                     HomeHorizontalRow(horizontalArrangement = Arrangement.spacedBy(14.dp),
                         contentPadding = PaddingValues(horizontal = 16.dp)) {
@@ -369,7 +382,7 @@ fun QuickPicks(
                 }
             }
             relatedPlaylists.takeIf { it.isNotEmpty() }?.let { playlists ->
-                item(key = "playlists-title", contentType = "shelf-title") { HomeShelfTitle("Playlists you might like") }
+                item(key = "playlists-title", contentType = "shelf-title") { HomeShelfTitle("Recommended Playlists") }
                 item(key = "playlists", contentType = "playlist-shelf") {
                     HomeHorizontalRow(horizontalArrangement = Arrangement.spacedBy(14.dp),
                         contentPadding = PaddingValues(horizontal = 16.dp)) {
@@ -381,7 +394,7 @@ fun QuickPicks(
                 }
             }
 
-            item(key = "shortcuts-title", contentType = "shelf-title") { HomeShelfTitle("Your shortcuts") }
+            item(key = "shortcuts-title", contentType = "shelf-title") { HomeShelfTitle("Shortcuts") }
                 item(key = "shortcuts", contentType = "shortcuts") {
                 HomeHorizontalRow(contentPadding = PaddingValues(horizontal = 8.dp)) {
                     item { ActionLabel("Find music", onFind) }
@@ -423,31 +436,63 @@ private fun PortraitPickCard(
     artworkUrl: String?,
     color: Color,
     width: Dp,
+    graphic: String? = null,
     onClick: () -> Unit,
 ) {
     val (_, typography) = LocalAppearance.current
     val (pressSource, pressModifier) = rememberPressMotion()
     val gradient = remember<Brush> { Brush.verticalGradient(listOf(
-        Color.Black.copy(alpha = .24f), Color.Transparent,
-        Color.Black.copy(alpha = .86f)
+        Color.Transparent, Color.Transparent, Color.Black.copy(alpha = .82f)
     )) }
-    Box(
-        Modifier.width(width).then(pressModifier).aspectRatio(3f / 4f)
-            .clip(RoundedCornerShape(12.dp)).background(color)
-            .clickable(interactionSource = pressSource, indication = null, onClick = onClick)
-    ) {
-        if (!artworkUrl.isNullOrBlank()) {
-            SmoothArtwork(url = artworkUrl, targetPixels = 480,
-                modifier = Modifier.fillMaxSize())
+    Box(Modifier.width(width).then(pressModifier).aspectRatio(3f / 4f)
+        .clip(RoundedCornerShape(9.dp)).background(color)
+        .clickable(interactionSource = pressSource, indication = null, onClick = onClick)) {
+        if (graphic != null) {
+            Canvas(Modifier.fillMaxSize()) {
+                val w = size.width
+                val h = size.height
+                if (graphic == "energy") {
+                    val bolt = Path().apply {
+                        moveTo(w * .58f, h * .14f)
+                        lineTo(w * .23f, h * .43f)
+                        lineTo(w * .48f, h * .43f)
+                        lineTo(w * .27f, h * .66f)
+                        lineTo(w * .80f, h * .33f)
+                        lineTo(w * .53f, h * .33f)
+                        close()
+                    }
+                    drawPath(bolt, Color.White.copy(alpha = .8f), style = Stroke(width = 2.dp.toPx()))
+                } else {
+                    val colors = if (graphic == "station") listOf(
+                        Color(0xFFFF9B60), Color(0xFFFF647A), Color(0xFFF13D8B), Color(0xFFDB2672)
+                    ) else listOf(
+                        Color(0xFF6BC8BD), Color(0xFF4598C9), Color(0xFF575BC1), Color(0xFF452C99)
+                    )
+                    colors.forEachIndexed { index, tint ->
+                        val reach = (1f - index * .22f) * w
+                        drawPath(Path().apply {
+                            moveTo(0f, -h * .12f)
+                            lineTo(reach, h * .43f)
+                            lineTo(0f, h * 1.05f)
+                            close()
+                        }, tint.copy(alpha = .88f))
+                    }
+                }
+            }
+            Image(painterResource(R.drawable.west_logo_wordmark_dark), contentDescription = null,
+                modifier = Modifier.align(Alignment.TopEnd).padding(10.dp).width(38.dp).height(18.dp),
+                contentScale = ContentScale.Fit)
+        } else if (!artworkUrl.isNullOrBlank()) {
+            SmoothArtwork(url = artworkUrl, targetPixels = 480, modifier = Modifier.fillMaxSize())
         }
         Box(Modifier.fillMaxSize().background(gradient))
-        BasicText(eyebrow, Modifier.align(Alignment.TopStart).padding(16.dp),
-            style = typography.xxs.semiBold.copy(color = Color.White))
-        Column(Modifier.align(Alignment.BottomStart).padding(16.dp)) {
+        Column(Modifier.align(Alignment.BottomStart).padding(12.dp)) {
+            if (eyebrow.isNotBlank()) BasicText(eyebrow, style = typography.xxs.copy(color = Color.White.copy(alpha = .78f)),
+                maxLines = 1, overflow = TextOverflow.Ellipsis)
             BasicText(title, style = typography.l.semiBold.copy(color = Color.White),
                 maxLines = 2, overflow = TextOverflow.Ellipsis)
-            BasicText(subtitle, modifier = Modifier.padding(top = 5.dp),
-                style = typography.xs.copy(color = Color.White.copy(alpha = 0.83f)),
+            if (subtitle.isNotBlank()) BasicText(subtitle, modifier = Modifier.padding(top = 2.dp),
+                style = typography.xs.copy(color = Color.White.copy(alpha = .83f)),
                 maxLines = 2, overflow = TextOverflow.Ellipsis)
         }
     }
@@ -456,7 +501,7 @@ private fun PortraitPickCard(
 /** Isolated player-event consumer: does not invalidate the entire Home LazyColumn. */
 @Composable
 private fun HomeRecentShelf(recents: List<Song>, pages: List<List<Song>>, width: Dp) {
-    val (_, typography) = LocalAppearance.current
+    val (palette, _) = LocalAppearance.current
     val player = LocalPlayerServiceBinder.current?.player
     val binder = LocalPlayerServiceBinder.current
     var playingId by remember(player) { mutableStateOf(player?.currentMediaItem?.mediaId) }
@@ -478,7 +523,9 @@ private fun HomeRecentShelf(recents: List<Song>, pages: List<List<Song>>, width:
         HomeSongRow(song = song, thumbnailSize = art,
             modifier = Modifier.clickable { binder?.playSmartQueue(song.asMediaItem, queue) },
             trailingContent = if (playingId == song.id && playing) ({
-                BasicText("Playing", style = typography.xxs.secondary)
+                Image(painter = painterResource(R.drawable.musical_notes),
+                    contentDescription = "Playing", modifier = Modifier.size(18.dp),
+                    colorFilter = androidx.compose.ui.graphics.ColorFilter.tint(palette.accent))
             }) else null)
     }
 }
@@ -502,7 +549,7 @@ private fun HomeNowPlayingShelf() {
     }
     val item = current ?: return
     val art = Dimensions.thumbnails.song
-    HomeShelfTitle(if (playing) "Now playing" else "Continue listening")
+    HomeShelfTitle(if (playing) "Now Playing" else "Continue Listening")
     Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp)
         .background(palette.glassSurface, RoundedCornerShape(16.dp)),
         verticalAlignment = Alignment.CenterVertically) {
@@ -526,13 +573,10 @@ private fun HomeNowPlayingShelf() {
 }
 
 @Composable
-private fun WestHomeActions(onSettings: () -> Unit, onInsights: () -> Unit,
-                            onAppearance: () -> Unit, onAbout: () -> Unit) {
+private fun WestHomeActions(onSettings: () -> Unit, onInsights: () -> Unit) {
     val (palette, type) = LocalAppearance.current
-    val context = LocalContext.current
     val state by AppUpdateManager.state.collectAsState()
     val release by AppUpdateManager.availableRelease.collectAsState()
-    var expanded by remember { mutableStateOf(false) }
     if (release != null || state is UpdateUiState.Downloading || state is UpdateUiState.ReadyToInstall) {
         val progress = state as? UpdateUiState.Downloading
         if (progress != null) {
@@ -553,27 +597,8 @@ private fun WestHomeActions(onSettings: () -> Unit, onInsights: () -> Unit,
             modifier = Modifier.padding(12.dp).size(22.dp),
             description = if (state is UpdateUiState.ReadyToInstall) "Install update" else "Download update")
     }
-    Box {
-        IconButton(onClick = { expanded = true }, icon = R.drawable.ellipsis_vertical,
-            color = palette.text, modifier = Modifier.padding(12.dp).size(22.dp), description = "Quick access")
-        if (expanded) {
-            val offset = with(LocalDensity.current) { 48.dp.roundToPx() }
-            Popup(alignment = Alignment.TopEnd, offset = IntOffset(0, offset),
-                onDismissRequest = { expanded = false },
-                properties = PopupProperties(focusable = true)) {
-                Column(Modifier.width(220.dp).clip(RoundedCornerShape(18.dp))
-                    .background(palette.glassSurface).padding(vertical = 6.dp)) {
-                    listOf<Pair<String, () -> Unit>>("Settings" to onSettings, "Appearance" to onAppearance,
-                        "Listening Insights" to onInsights, "Check for updates" to { AppUpdateManager.checkNow(context) },
-                        "About WEST" to onAbout).forEach { (label, action) ->
-                        Box(Modifier.fillMaxWidth().clickable { expanded = false; action() }
-                            .heightIn(min = 48.dp).padding(horizontal = 16.dp),
-                            contentAlignment = Alignment.CenterStart) {
-                            BasicText(label, style = type.s.copy(color = palette.text))
-                        }
-                    }
-                }
-            }
-        }
-    }
+    IconButton(onClick = onInsights, icon = R.drawable.west_insights,
+        color = palette.text, modifier = Modifier.padding(12.dp).size(22.dp), description = "Listening Insights")
+    IconButton(onClick = onSettings, icon = R.drawable.gear,
+        color = palette.text, modifier = Modifier.padding(12.dp).size(22.dp), description = "Settings")
 }

@@ -34,7 +34,10 @@ import kotlinx.coroutines.withTimeoutOrNull
 private val videoId = Regex("[A-Za-z0-9_-]{11}")
 
 internal fun songShareLink(id: String): String? =
-    if (videoId.matches(id)) "https://music.youtube.com/watch?v=$id" else null
+    if (videoId.matches(id)) "${WEST_SHARE_HOME}?song=$id" else null
+
+internal const val WEST_SHARE_HOME = "https://westapp.netlify.app/"
+internal fun westSongId(id: String?): String? = id?.takeIf { videoId.matches(it) }
 
 internal fun shareLabel(value: CharSequence?, fallback: String): String =
     value?.toString()?.replace(Regex("[\\r\\n\\t]+"), " ")?.trim()
@@ -86,7 +89,7 @@ internal object SongShareCard {
         }
     }
 
-    private suspend fun loadArtwork(context: Context, source: String?): Bitmap? {
+    internal suspend fun loadArtwork(context: Context, source: String?): Bitmap? {
         if (source.isNullOrBlank()) return null
         suspend fun request(url: String?, timeout: Long): Bitmap? = try {
             withTimeoutOrNull(timeout) {
@@ -106,7 +109,7 @@ internal object SongShareCard {
         return request(resized, 5_000L) ?: if (resized != source) request(source, 3_000L) else null
     }
 
-    private fun render(context: Context, art: Bitmap?, title: String, artist: String, link: String?): Bitmap {
+    internal fun render(context: Context, art: Bitmap?, title: String, artist: String, link: String?): Bitmap {
         val bitmap = Bitmap.createBitmap(WIDTH, HEIGHT, Bitmap.Config.ARGB_8888)
         val canvas = Canvas(bitmap)
         val neutral = Color.rgb(47, 44, 65)
