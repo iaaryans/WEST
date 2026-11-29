@@ -2,12 +2,12 @@ package it.vfsfitvnm.vimusic.ui.screens.home
 
 /** Pure Home-feed layout decisions, so paging and deduplication can be regression-tested. */
 internal object HomeShelfPolicy {
-    const val TOP_PICKS = "Top Picks for You"
+    const val TOP_PICKS = "Top Picks"
     const val RECENTS = "Recents"
-    const val QUICK_PICKS = "Quick picks"
+    const val QUICK_PICKS = "Quick Picks"
     const val ITEMS_PER_PAGE = 4
     val homeSections = listOf(TOP_PICKS, RECENTS, "Picked for you", "Made for you",
-        QUICK_PICKS, "Related albums", "Similar artists", "Playlists you might like")
+        QUICK_PICKS, "Related Albums", "Similar Artists", "Recommended Playlists")
 
     fun <T> unique(items: List<T>, id: (T) -> String): List<T> {
         val seen = HashSet<String>()
