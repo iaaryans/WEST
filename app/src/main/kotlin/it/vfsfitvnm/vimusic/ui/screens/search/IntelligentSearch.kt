@@ -10,6 +10,13 @@ import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.draw.clip
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.window.Dialog
+import it.vfsfitvnm.vimusic.utils.semiBold
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -37,9 +44,17 @@ private object SearchPages {
 @Composable
 private fun QueryField(label: String, value: String, change: (String)->Unit) {
     val (colors, type) = LocalAppearance.current
-    BasicTextField(value,change, singleLine=true, textStyle=type.s.copy(color=colors.text),
-        cursorBrush=SolidColor(colors.accent), modifier=Modifier.fillMaxWidth().padding(12.dp),
-        decorationBox={ field -> Box { if(value.isEmpty()) BasicText(label,style=type.s.copy(color=colors.textSecondary)); field() } })
+    Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        BasicText(label, style = type.xs.semiBold.copy(color = colors.textSecondary))
+        BasicTextField(value, change, singleLine = true, textStyle = type.s.copy(color = colors.text),
+            cursorBrush = SolidColor(colors.accent),
+            modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp))
+                .background(colors.background1).padding(horizontal = 14.dp, vertical = 12.dp),
+            decorationBox = { field -> Box {
+                if (value.isEmpty()) BasicText("Any", style = type.s.copy(color = colors.textSecondary), maxLines = 1)
+                field()
+            } })
+    }
 }
 
 @ExperimentalAnimationApi
@@ -95,19 +110,43 @@ internal fun IntelligentSearch(onSearch: (String)->Unit, sharedInput: String? = 
     }
     Column(Modifier.fillMaxSize().padding(horizontal=8.dp)) {
         if (showField) QueryField("Search songs, artists, playlists or lyrics",input){changeInput(it)}
-        Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState())) {
-            SecondaryTextButton(text=if(filters) "Hide filters" else "Filters",onClick={filters=!filters})
-            SecondaryTextButton(text=if(request.lyricsOnly) "Exit lyrics search" else "Lyrics search",onClick={
-                changeInput(if(request.lyricsOnly) input.substringAfter(':').trim() else "lyrics: "+input)
+        Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(vertical = 6.dp),
+            horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+            val count = listOf(artist.isNotBlank(), excluded.isNotBlank(), kind != "All", limit != 0, offline).count { it }
+            SecondaryTextButton(text = if (count == 0) "Filters" else "Filters ($count)", onClick = { filters = true })
+            SecondaryTextButton(text = if (request.lyricsOnly) "Exit lyrics search" else "Lyrics search", onClick = {
+                changeInput(if (request.lyricsOnly) input.substringAfter(':').trim() else "lyrics: " + input)
             })
         }
-        if(filters) {
-            QueryField("Artist",artist){artist=it}
-            QueryField("Exclude artists or versions (comma-separated)",excluded){excluded=it}
-            Row(Modifier.horizontalScroll(rememberScrollState())) {
-                SecondaryTextButton(text="Type · "+kind,onClick={val k=listOf("All","Songs","Artists","Playlists","History");kind=k[(k.indexOf(kind)+1)%k.size]})
-                SecondaryTextButton(text=if(limit==0) "Any duration" else "Under "+limit/60+" min",onClick={limit=when(limit){0->180;180->300;else->0}})
-                SecondaryTextButton(text=if(offline)"Downloaded only" else "Any availability",onClick={offline=!offline})
+        if (filters) {
+            val (colors, type) = LocalAppearance.current
+            Dialog(onDismissRequest = { filters = false }) {
+                Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(24.dp))
+                    .background(colors.background0).verticalScroll(rememberScrollState()).padding(20.dp),
+                    verticalArrangement = Arrangement.spacedBy(16.dp)) {
+                    BasicText("Search filters", style = type.l.semiBold.copy(color = colors.text))
+                    QueryField("Artist", artist) { artist = it }
+                    QueryField("Exclude artists or versions", excluded) { excluded = it }
+                    SearchFilterChoices("Content type", listOf("All", "Songs", "Artists", "Playlists", "History"),
+                        kind) { kind = it }
+                    SearchFilterChoices("Duration", listOf("Any", "Under 3 min", "Under 5 min"),
+                        when (limit) { 180 -> "Under 3 min"; 300 -> "Under 5 min"; else -> "Any" }) {
+                        limit = when (it) { "Under 3 min" -> 180; "Under 5 min" -> 300; else -> 0 }
+                    }
+                    SearchFilterChoices("Availability", listOf("Any", "Downloaded only"),
+                        if (offline) "Downloaded only" else "Any") { offline = it == "Downloaded only" }
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Box(Modifier.weight(1f), contentAlignment = Alignment.Center) {
+                            SecondaryTextButton("Reset", onClick = {
+                                artist = ""; excluded = ""; kind = "All"; limit = 0; offline = false
+                            })
+                        }
+                        Box(Modifier.weight(1f).clip(RoundedCornerShape(14.dp)).background(colors.accent)
+                            .clickable { filters = false }.padding(vertical = 13.dp), contentAlignment = Alignment.Center) {
+                            BasicText("Done", style = type.s.semiBold.copy(color = if (colors.isDark) androidx.compose.ui.graphics.Color.Black else androidx.compose.ui.graphics.Color.White))
+                        }
+                    }
+                }
             }
         }
         if(status.isNotEmpty()) Row {
@@ -160,6 +199,26 @@ internal fun IntelligentSearch(onSearch: (String)->Unit, sharedInput: String? = 
                         }
                     }
                 }
+            }
+        }
+    }
+}
+
+@Composable
+private fun SearchFilterChoices(label: String, options: List<String>, selected: String, onSelect: (String) -> Unit) {
+    val (colors, type) = LocalAppearance.current
+    Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        BasicText(label, style = type.xs.semiBold.copy(color = colors.textSecondary))
+        Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+            horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            options.forEach { option ->
+                val active = selected == option
+                BasicText(option, modifier = Modifier.clip(RoundedCornerShape(12.dp))
+                    .background(if (active) colors.accent.copy(alpha = .19f) else colors.background1)
+                    .selectable(active, role = Role.RadioButton, onClick = { onSelect(option) })
+                    .heightIn(min = 44.dp).padding(horizontal = 14.dp, vertical = 12.dp),
+                    style = type.xs.semiBold.copy(color = if (active) colors.accent else colors.text),
+                    maxLines = 1, softWrap = false)
             }
         }
     }
