@@ -86,7 +86,7 @@ internal fun TasteDiscoverySection(feed: TasteDiscoveryFeed, width: Dp) {
     val loading = feed.loading
     val pages = remember(results) { HomeShelfPolicy.pages(results) }
     val queue = remember<List<androidx.media3.common.MediaItem>>(results) { results.map { it.asMediaItem } }
-    HomeShelfTitle("Picked for you", "Based on your artists and favorite songs · WEST Intelligence")
+    HomeShelfTitle("Picked for You")
     if (feed.moods.isNotEmpty()) {
         BasicText("Your vibes: ${feed.moods.joinToString(" · ")}",
             modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp),
