@@ -1,5 +1,7 @@
 package it.vfsfitvnm.vimusic.ui.screens.home
 
+import it.vfsfitvnm.vimusic.ui.components.themed.browsePageColor
+
 import it.vfsfitvnm.vimusic.ui.styling.glassSurface
 
 import android.util.Log
@@ -193,7 +195,7 @@ internal fun MoodspaceScreen(onBack: (() -> Unit)? = null, onBrowseClick: (Strin
     val imageKey: (MoodExploreCategory) -> String = { MoodspaceSafety.categoryId(it) }
     val songQueue = remember(songs) { songs.map { it.asMediaItem } }
     val screenPadding = LocalPlayerAwareWindowInsets.current.asPaddingValues()
-    BoxWithConstraints(Modifier.fillMaxSize().background(palette.background0)) {
+    BoxWithConstraints(Modifier.fillMaxSize().background(browsePageColor(palette.background0))) {
         val columns = (((maxWidth - 32.dp + 12.dp) / (220.dp + 12.dp)).toInt()).coerceIn(2, 6)
         val rows = remember<List<List<MoodExploreCategory>>>(sorted, columns) { sorted.chunked(columns) }
         // Only resolve covers for rows actually on screen (plus the next row).
