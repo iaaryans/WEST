@@ -34,7 +34,6 @@ import it.vfsfitvnm.compose.persist.PersistMapCleanup
 import it.vfsfitvnm.vimusic.LocalPlayerAwareWindowInsets
 import it.vfsfitvnm.vimusic.R
 import it.vfsfitvnm.vimusic.ui.components.themed.IconButton
-import it.vfsfitvnm.vimusic.ui.components.themed.SecondaryTextButton
 import it.vfsfitvnm.vimusic.ui.styling.LocalAppearance
 import it.vfsfitvnm.vimusic.utils.secondary
 import it.vfsfitvnm.vimusic.voice.VoiceSearchDialog
@@ -94,11 +93,14 @@ fun SearchScreen(initialTextInput: String, onSearch: (String) -> Unit, onViewPla
                 color = if (mode == 1) palette.accent else palette.textSecondary,
                 modifier = Modifier.padding(12.dp).size(20.dp), description = "Advanced filters")
         }
-        Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp), verticalAlignment = Alignment.CenterVertically) {
-            SecondaryTextButton(text = if (mode == 2) "Back to results" else "Listening history",
-                onClick = { mode = if (mode == 2) 0 else 2 })
-            if (mode == 1) SecondaryTextButton(text = "Clear filters", onClick = { holder.removeState(1); mode = 0 })
-        }
+        SearchShortcuts(
+            input = value.text,
+            onSearch = { query -> mode = 0; value = TextFieldValue(query, TextRange(query.length)); onSearch(query) },
+            onHistory = { mode = if (mode == 2) 0 else 2 },
+            historyActive = mode == 2,
+            onClearFilters = if (mode == 1) ({ holder.removeState(1); mode = 0 }) else null,
+            showPinned = mode == 0
+        )
         Box(Modifier.weight(1f)) {
             CompositionLocalProvider(LocalPlayerAwareWindowInsets provides insets.only(WindowInsetsSides.Bottom)) {
                 holder.SaveableStateProvider(mode) {
