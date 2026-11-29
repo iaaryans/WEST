@@ -226,7 +226,7 @@ fun OnlineSearch(
         if (!showHeader && playlistId != null) {
             SecondaryTextButton(text = "View playlist or album", onClick = { onViewPlaylist(textFieldValue.text) })
         }
-        SearchShortcuts(textFieldValue.text, onSearch)
+        if (showHeader) SearchShortcuts(textFieldValue.text, onSearch)
         if (showHeader) LaunchedEffect(focusRequester) {
             focusRequester.requestFocus()
         }

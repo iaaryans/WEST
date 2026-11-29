@@ -1,6 +1,5 @@
 package it.vfsfitvnm.vimusic.ui.components.themed
 
-import it.vfsfitvnm.vimusic.ui.styling.glassSurface
 
 import androidx.annotation.DrawableRes
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -41,7 +40,9 @@ inline fun Menu(
         modifier = modifier
             .padding(start = 8.dp, end = 8.dp, top = 48.dp)
             .clip(RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp))
-            .background(colorPalette.glassSurface)
+            // Modal menus need a high-contrast surface independent of browse glass.
+            // Keep only a slight hint of the dimmed artwork behind the sheet.
+            .background(colorPalette.background1.copy(alpha = 0.95f))
             .verticalScroll(rememberScrollState())
             .fillMaxWidth()
             .padding(top = 2.dp)

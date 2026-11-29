@@ -59,7 +59,7 @@ fun BottomSheetMenu(
                         state.hide()
                     }
                 }
-                .background(Color.Black.copy(alpha = 0.5f))
+                .background(Color.Black.copy(alpha = 0.45f))
                 .fillMaxSize()
         )
     }
