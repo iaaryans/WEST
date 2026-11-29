@@ -2,6 +2,8 @@
 
 package it.vfsfitvnm.vimusic.personalization
 
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.border
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
@@ -21,6 +23,11 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.graphics.ColorFilter
+import androidx.compose.ui.graphics.SolidColor
+import it.vfsfitvnm.vimusic.R
+import it.vfsfitvnm.vimusic.ui.performance.SmoothArtwork
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
@@ -58,15 +65,10 @@ internal fun PersonalizationOnboardingScreen(onFinished: () -> Unit) {
     // The selection is represented by stable names/IDs; no image bytes are stored in prefs.
     var selectedArtists by remember { mutableStateOf(initial.artists) }
     var selectedSongs by remember { mutableStateOf(initial.songs) }
-    val stageTitle = listOf("Music that gets you", "Your music languages", "Choose your favorite artists", "Choose songs you love", "Choose your listening vibes", "Your WEST is ready")
-    val stageHint = listOf(
-        "Tell WEST what you enjoy. You can skip or change everything later.",
-        "Choose any languages you listen to.",
-        "Search any artist above or pick from these famous artists.",
-        "Select tracks you already enjoy. This step is optional.",
-        "Your favorite moods help shape Moodspace.",
-        "WEST Intelligence will learn from your listening, favorites and feedback."
-    )
+    val currentStage = stage.coerceIn(0, 3)
+    var showSongs by rememberSaveable { mutableStateOf(false) }
+    val stageTitle = listOf("", "Music languages", "Favorite artists", "Make it yours")
+    val stageHint = listOf("", "Choose the languages you enjoy.", "Pick artists or search the catalog.", "Choose your moods and optionally favorite songs.")
     val finish: (Boolean) -> Unit = { save ->
         if (save) TasteProfileStore.save(prefs, TasteProfile(selectedLanguages, selectedArtists, selectedSongs, selectedMoods))
         else TasteProfileStore.dismiss(prefs)
@@ -76,28 +78,33 @@ internal fun PersonalizationOnboardingScreen(onFinished: () -> Unit) {
     Column(
         Modifier.fillMaxSize().background(palette.background0)
             .windowInsetsPadding(WindowInsets.systemBars)
-            .padding(horizontal = 18.dp, vertical = 14.dp),
+            .padding(horizontal = 20.dp, vertical = 16.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
-        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-            BasicText("WEST  ·  INTELLIGENCE", style = typography.s.semiBold)
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically) {
+            if (currentStage > 0) OnboardingLogo(Modifier.width(86.dp).height(32.dp))
+            else Spacer(Modifier.width(86.dp))
             SecondaryTextButton("Skip", onClick = { finish(false) })
         }
-        Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-            repeat(6) { i -> Spacer(Modifier.weight(1f).height(4.dp)
-                .background(if (i <= stage) palette.accent else palette.background2, RoundedCornerShape(8.dp))) }
+        Row(horizontalArrangement = Arrangement.spacedBy(5.dp)) {
+            repeat(4) { i ->
+                Spacer(Modifier.weight(1f).height(3.dp)
+                    .background(if (i <= currentStage) palette.accent else palette.background2, CircleShape))
+            }
         }
-        BasicText(stageTitle[stage], style = typography.xxl.semiBold)
-        BasicText(stageHint[stage], style = typography.s.secondary)
-        when (stage) {
-            0 -> Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
-                Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(16.dp)) {
-                    BasicText("♫", style = typography.xxl.copy(color = palette.accent))
-                    BasicText("Your music. Your taste. Your space.", style = typography.l.semiBold,
-                        modifier = Modifier.padding(horizontal = 12.dp))
-                    BasicText("A personalized Home, Moodspace and music discovery from day one.",
-                        style = typography.s.secondary.copy(textAlign = TextAlign.Center))
-                }
+        if (currentStage > 0) {
+            BasicText(stageTitle[currentStage], style = typography.xxl.semiBold)
+            BasicText(stageHint[currentStage], style = typography.xs.secondary)
+        }
+        when (currentStage) {
+            0 -> Column(Modifier.weight(1f).fillMaxWidth(),
+                verticalArrangement = Arrangement.Center, horizontalAlignment = Alignment.CenterHorizontally) {
+                OnboardingLogo(Modifier.fillMaxWidth(0.72f).height(100.dp))
+                Spacer(Modifier.height(24.dp))
+                BasicText("Music that gets you.", style = typography.xxl.semiBold.copy(textAlign = TextAlign.Center))
+                Spacer(Modifier.height(10.dp))
+                BasicText("Your music, your taste, your space.", style = typography.s.secondary.copy(textAlign = TextAlign.Center))
             }
             1 -> ChoiceGrid(languages, selectedLanguages, { item ->
                 selectedLanguages = if (item in selectedLanguages) selectedLanguages - item else selectedLanguages + item
@@ -107,35 +114,49 @@ internal fun PersonalizationOnboardingScreen(onFinished: () -> Unit) {
                     selectedArtists.filterNot { it.name.equals(choice.name, true) }
                 else selectedArtists + choice
             }, selectedLanguages, Modifier.weight(1f))
-            3 -> SongSelection(selectedSongs, { song ->
-                selectedSongs = if (selectedSongs.any { it.id == song.id })
-                    selectedSongs.filterNot { it.id == song.id }
-                else selectedSongs + song
-            }, selectedArtists, Modifier.weight(1f))
-            4 -> ChoiceGrid(moods, selectedMoods, { item ->
-                selectedMoods = if (item in selectedMoods) selectedMoods - item else selectedMoods + item
-            }, Modifier.weight(1f))
-            else -> Column(Modifier.weight(1f).fillMaxWidth(), verticalArrangement = Arrangement.Center,
-                horizontalAlignment = Alignment.CenterHorizontally) {
-                BasicText("✦", style = typography.xxl.copy(color = palette.accent))
-                Spacer(Modifier.height(20.dp))
-                BasicText("${selectedArtists.size} artists  ·  ${selectedSongs.size} songs", style = typography.l.semiBold)
-                Spacer(Modifier.height(8.dp))
-                BasicText("${selectedLanguages.size} languages  ·  ${selectedMoods.size} vibes", style = typography.s.secondary)
-                Spacer(Modifier.height(16.dp))
-                BasicText("Your choices can be edited in Settings → Privacy & history.",
-                    style = typography.s.secondary.copy(textAlign = TextAlign.Center))
+            else -> Column(Modifier.weight(1f).fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Row(Modifier.fillMaxWidth().background(palette.background1, RoundedCornerShape(24.dp)).padding(4.dp),
+                    horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                    listOf("Moods", "Songs (optional)").forEachIndexed { index, label ->
+                        val active = showSongs == (index == 1)
+                        Box(Modifier.weight(1f).clip(RoundedCornerShape(20.dp))
+                            .background(if (active) palette.accent else palette.background1)
+                            .clickable { showSongs = index == 1 }.heightIn(min = 44.dp).padding(6.dp),
+                            contentAlignment = Alignment.Center) {
+                            BasicText(label, style = typography.xs.semiBold.copy(
+                                color = if (active) palette.onAccent else palette.textSecondary))
+                        }
+                    }
+                }
+                if (showSongs) SongSelection(selectedSongs, { song ->
+                    selectedSongs = if (selectedSongs.any { it.id == song.id })
+                        selectedSongs.filterNot { it.id == song.id }
+                    else selectedSongs + song
+                }, selectedArtists, Modifier.weight(1f))
+                else ChoiceGrid(moods, selectedMoods, { item ->
+                    selectedMoods = if (item in selectedMoods) selectedMoods - item else selectedMoods + item
+                }, Modifier.weight(1f))
             }
         }
-        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween,
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp),
             verticalAlignment = Alignment.CenterVertically) {
-            if (stage > 0) SecondaryTextButton("Back", onClick = { stage-- })
-            else Spacer(Modifier.width(42.dp))
-            SecondaryTextButton(if (stage == 5) "Open WEST  ✓" else "Continue  →", onClick = {
-                if (stage == 5) finish(true) else stage++
-            })
+            if (currentStage > 0) SecondaryTextButton("Back", onClick = { stage = currentStage - 1 })
+            Box(Modifier.weight(1f).clip(RoundedCornerShape(18.dp)).background(palette.accent)
+                .clickable {
+                    if (currentStage == 3) finish(true) else stage = currentStage + 1
+                }.heightIn(min = 52.dp).padding(12.dp), contentAlignment = Alignment.Center) {
+                BasicText(when (currentStage) { 0 -> "Get started"; 3 -> "Start listening"; else -> "Continue" },
+                    style = typography.s.semiBold.copy(color = palette.onAccent))
+            }
         }
     }
+}
+
+@Composable
+private fun OnboardingLogo(modifier: Modifier = Modifier) {
+    val palette = LocalAppearance.current.colorPalette
+    Image(painterResource(if (palette.isDark) R.drawable.west_logo_wordmark_dark else R.drawable.west_logo_wordmark_light),
+        contentDescription = "WEST", modifier = modifier, contentScale = ContentScale.Fit)
 }
 
 @Composable
@@ -145,11 +166,16 @@ private fun ChoiceGrid(options: List<String>, selected: List<String>, onPick: (S
         horizontalArrangement = Arrangement.spacedBy(10.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
         items(options) { item ->
             val isSelected = item in selected
-            BasicText(text = (if (isSelected) "✓  " else "○  ") + item,
-                style = typography.s.semiBold.copy(color = if (isSelected) palette.accent else palette.text),
-                modifier = Modifier.clip(RoundedCornerShape(14.dp))
-                    .background(if (isSelected) palette.background2 else palette.background1)
-                    .clickable { onPick(item) }.padding(16.dp))
+            Row(Modifier.clip(RoundedCornerShape(14.dp))
+                .background(if (isSelected) palette.accent.copy(alpha = 0.14f) else palette.background1)
+                .border(1.dp, if (isSelected) palette.accent else palette.background1, RoundedCornerShape(14.dp))
+                .clickable { onPick(item) }.heightIn(min = 48.dp).padding(horizontal = 12.dp, vertical = 8.dp),
+                horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
+                BasicText(item, style = typography.xs.semiBold.copy(color = if (isSelected) palette.accent else palette.text),
+                    modifier = Modifier.weight(1f), maxLines = 2)
+                if (isSelected) Image(painterResource(R.drawable.checkmark), "Selected",
+                    Modifier.size(16.dp), colorFilter = ColorFilter.tint(palette.accent))
+            }
         }
     }
 }
@@ -216,16 +242,21 @@ private fun ArtistSelection(
             val chosen = selected.any { it.name.equals(artist.name, true) }
             Column(Modifier.fillMaxWidth().clickable { onPick(artist) }.padding(vertical = 4.dp),
                 horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                Box(Modifier.size(88.dp).clip(CircleShape).background(palette.background2), contentAlignment = Alignment.Center) {
-                    BasicText("♫", style = typography.xxl.secondary)
-                    if (!artist.photoUrl.isNullOrBlank()) AsyncImage(model = artist.photoUrl,
-                        contentDescription = "Photo of ${artist.name}", contentScale = ContentScale.Crop,
-                        modifier = Modifier.fillMaxSize().clip(CircleShape))
+                Box(Modifier.fillMaxWidth(0.84f).aspectRatio(1f).clip(CircleShape)
+                    .background(palette.background2)
+                    .border(2.dp, if (chosen) palette.accent else palette.background2, CircleShape),
+                    contentAlignment = Alignment.Center) {
+                    BasicText(artist.name.take(1).uppercase(), style = typography.xxl.secondary)
+                    if (!artist.photoUrl.isNullOrBlank()) SmoothArtwork(artist.photoUrl, 256, Modifier.fillMaxSize())
+                    if (chosen) Box(Modifier.align(Alignment.BottomEnd).padding(4.dp).size(22.dp)
+                        .background(palette.accent, CircleShape), contentAlignment = Alignment.Center) {
+                        Image(painterResource(R.drawable.checkmark), "Selected", Modifier.size(14.dp),
+                            colorFilter = ColorFilter.tint(palette.onAccent))
+                    }
                 }
                 BasicText(artist.name, style = typography.xs.semiBold.copy(textAlign = TextAlign.Center),
                     maxLines = 2, overflow = TextOverflow.Ellipsis)
-                BasicText(if (chosen) "✓ Selected" else "Tap to select",
-                    style = typography.xxs.copy(color = if (chosen) palette.accent else palette.textSecondary))
+
             }
         }
     }
@@ -235,7 +266,8 @@ private fun ArtistSelection(
 private fun SongSelection(selected: List<SongChoice>, onPick: (SongChoice) -> Unit,
     selectedArtists: List<ArtistChoice>, modifier: Modifier = Modifier
 ) {
-    val (_, typography) = LocalAppearance.current
+    val (palette, typography) = LocalAppearance.current
+    var thumbnails by remember { mutableStateOf(emptyMap<String, String>()) }
     var query by rememberSaveable { mutableStateOf("") }
     var result by remember { mutableStateOf(emptyList<SongChoice>()) }
     var loading by remember { mutableStateOf(false) }
@@ -249,6 +281,7 @@ private fun SongSelection(selected: List<SongChoice>, onPick: (SongChoice) -> Un
             result = Innertube.searchPage(SearchBody(query = lookup, params = Innertube.SearchFilter.Song.value),
                 Innertube.SongItem.Companion::from)?.getOrNull()?.items.orEmpty().mapNotNull {
                 val id = it.info?.endpoint?.videoId ?: return@mapNotNull null
+                it.thumbnail?.url?.let { url -> thumbnails = thumbnails + (id to url) }
                 SongChoice(id, it.info?.name ?: "Untitled")
             }.distinctBy { it.id }.take(24)
         } catch (e: CancellationException) { throw e }
@@ -260,11 +293,16 @@ private fun SongSelection(selected: List<SongChoice>, onPick: (SongChoice) -> Un
     if (loading) BasicText("Finding songs...", style = typography.xs.secondary)
     LazyColumn(modifier = modifier, verticalArrangement = Arrangement.spacedBy(6.dp)) {
         items(result, key = { it.id }) { song ->
-            Row(Modifier.fillMaxWidth().clickable { onPick(song) }.padding(vertical = 12.dp),
-                horizontalArrangement = Arrangement.SpaceBetween) {
+            Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(palette.background1)
+                .clickable { onPick(song) }.padding(10.dp), verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                Box(Modifier.size(44.dp).clip(RoundedCornerShape(8.dp)).background(palette.background2), contentAlignment = Alignment.Center) {
+                    Image(painterResource(R.drawable.musical_notes), null, Modifier.size(20.dp), colorFilter = ColorFilter.tint(palette.textSecondary))
+                    thumbnails[song.id]?.let { SmoothArtwork(it, 160, Modifier.fillMaxSize()) }
+                }
                 BasicText(song.title, modifier = Modifier.weight(1f), style = typography.s, maxLines = 2,
                     overflow = TextOverflow.Ellipsis)
-                BasicText(if (selected.any { it.id == song.id }) "✓" else "+", style = typography.s)
+                BasicText(if (selected.any { it.id == song.id }) "✓" else "+", style = typography.s.semiBold.copy(color = palette.accent))
             }
         }
         if (!loading && result.isEmpty()) item { BasicText("Search a song or choose artists in the previous step.", style = typography.xs.secondary) }
@@ -276,7 +314,7 @@ private fun SearchInput(value: String, onChange: (String) -> Unit, placeholder: 
     val (palette, typography) = LocalAppearance.current
     BasicTextField(value = value, onValueChange = onChange, singleLine = true,
         keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
-        textStyle = typography.s.copy(color = palette.text),
+        textStyle = typography.s.copy(color = palette.text), cursorBrush = SolidColor(palette.accent),
         modifier = Modifier.fillMaxWidth().background(palette.background1, RoundedCornerShape(16.dp))
             .padding(16.dp), decorationBox = { inner ->
             Box {
