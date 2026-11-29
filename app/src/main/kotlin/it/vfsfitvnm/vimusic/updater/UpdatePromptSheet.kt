@@ -1,5 +1,15 @@
 package it.vfsfitvnm.vimusic.updater
 
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.ColorFilter
+import androidx.compose.ui.res.painterResource
+import it.vfsfitvnm.vimusic.R
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -95,24 +105,44 @@ private fun AvailableContent(
     onUpdate: () -> Unit,
     onLater: () -> Unit
 ) {
-    val (_, typography) = LocalAppearance.current
-    BasicText("What's New", style = typography.s.semiBold)
-    Spacer(Modifier.height(12.dp))
-    // Only explicitly listed feature lines are displayed, not release metadata.
-    val features = release.body.lineSequence().map { it.trim() }
-        .filter { it.startsWith("- ") || it.startsWith("* ") || it.startsWith("• ") }
-        .map { it.drop(2).trim() }.filter { it.isNotBlank() }.distinct().toList()
+    val (palette, typography) = LocalAppearance.current
+    Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Box(Modifier.size(56.dp).background(palette.accent.copy(alpha = 0.14f), CircleShape),
+            contentAlignment = Alignment.Center) {
+            Image(painterResource(R.drawable.download), null, Modifier.size(28.dp),
+                colorFilter = ColorFilter.tint(palette.accent))
+        }
+        BasicText("Update available", style = typography.l.semiBold)
+        BasicText("WEST ${release.rawTagName}", style = typography.xs.secondary)
+    }
+    Spacer(Modifier.height(20.dp))
+    val features = userFacingReleaseNotes(release.body)
     if (features.isNotEmpty()) {
-        Column(Modifier.fillMaxWidth().height(180.dp).verticalScroll(rememberScrollState())) {
+        BasicText("What's new", style = typography.s.semiBold)
+        Spacer(Modifier.height(8.dp))
+        Column(Modifier.fillMaxWidth().heightIn(max = 200.dp).verticalScroll(rememberScrollState()),
+            verticalArrangement = Arrangement.spacedBy(8.dp)) {
             features.forEach { feature ->
-                BasicText("• $feature", style = typography.s, modifier = Modifier.padding(vertical = 4.dp))
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Image(painterResource(R.drawable.checkmark), null, Modifier.size(16.dp),
+                        colorFilter = ColorFilter.tint(palette.accent))
+                    BasicText(feature, style = typography.xs, modifier = Modifier.weight(1f))
+                }
             }
         }
+    } else {
+        BasicText("A new version of WEST is available.", style = typography.xs.secondary)
     }
-    Spacer(Modifier.height(16.dp))
-    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly) {
-        DialogTextButton(text = "Later", onClick = onLater)
-        DialogTextButton(text = "Download Update", primary = true, onClick = onUpdate)
+    Spacer(Modifier.height(20.dp))
+    Box(Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(palette.accent)
+        .clickable(onClick = onUpdate).heightIn(min = 52.dp).padding(12.dp),
+        contentAlignment = Alignment.Center) {
+        BasicText("Download Update", style = typography.s.semiBold.copy(color = palette.onAccent))
+    }
+    Box(Modifier.fillMaxWidth().clickable(onClick = onLater).heightIn(min = 44.dp),
+        contentAlignment = Alignment.Center) {
+        BasicText("Later", style = typography.xs.secondary)
     }
 }
 

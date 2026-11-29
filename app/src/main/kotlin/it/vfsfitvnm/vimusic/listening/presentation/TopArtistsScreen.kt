@@ -47,7 +47,6 @@ fun TopArtistsScreen(
     val (colorPalette) = LocalAppearance.current
 
     var periodType by rememberSaveable { mutableStateOf(ListeningPeriodType.AllTime) }
-    var showPeriodDialog by rememberSaveable { mutableStateOf(false) }
 
     var entries by persistList<TopArtistEntry>("listening/topArtists")
 
@@ -57,20 +56,6 @@ fun TopArtistsScreen(
         ListeningStatsRepository.topArtists(periodFor(periodType, zone), limit = 50).collect { entries = it }
     }
 
-    if (showPeriodDialog) {
-        ValueSelectorDialog(
-            onDismiss = { showPeriodDialog = false },
-            title = "Period",
-            selectedValue = periodType,
-            values = listOf(
-                ListeningPeriodType.Month,
-                ListeningPeriodType.Year,
-                ListeningPeriodType.AllTime
-            ),
-            onValueSelected = { periodType = it },
-            valueText = { it.label }
-        )
-    }
 
     LazyColumn(
         contentPadding = LocalPlayerAwareWindowInsets.current
@@ -81,17 +66,11 @@ fun TopArtistsScreen(
             .fillMaxSize()
     ) {
         item(key = "header", contentType = 0) {
-            Header(
-                title = "Top Artists",
-                modifier = Modifier.padding(end = 16.dp)
-            ) {
-                HeaderIconButton(
-                    icon = R.drawable.time,
-                    color = colorPalette.text,
-                    onClick = { showPeriodDialog = true }
-                )
-            }
+            InsightHeader("Top Artists") {
+                }
         }
+
+        item(key = "period") { InsightRankingPeriod(periodType) { periodType = it } }
 
         if (entries.isEmpty()) {
             item(key = "empty", contentType = 1) {
@@ -103,18 +82,26 @@ fun TopArtistsScreen(
                 }
             }
         } else {
+            item(key = "featured") {
+                val entry = entries.first()
+                InsightFeatured("Top artist", entry.name ?: entry.artistId,
+                    formatListeningDuration(entry.totalPlayedMs) + " · " + formatPlural(entry.playCount, "play") +
+                        " · " + formatPlural(entry.trackCount, "track"),
+                    entry.artistId, entry.thumbnailUrl, artist = true) { onArtistClick(entry.artistId) }
+            }
             itemsIndexed(
-                items = entries,
+                items = entries.drop(1),
                 key = { _, entry -> entry.artistId }
             ) { index, entry ->
                 Box(modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp)) {
                     TopArtistRow(
-                        rank = index + 1,
+                        rank = index + 2,
                         name = entry.name ?: entry.artistId,
                         detail = formatListeningDuration(entry.totalPlayedMs) +
                             " · " + formatPlural(entry.playCount, "play") +
                             " · " + formatPlural(entry.trackCount, "track"),
                         thumbnailUrl = entry.thumbnailUrl,
+                        artistId = entry.artistId,
                         onClick = { onArtistClick(entry.artistId) }
                     )
                 }

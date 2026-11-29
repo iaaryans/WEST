@@ -431,7 +431,8 @@ class MainActivity : ComponentActivity(), PersistMapOwner {
                             HomeScreen(
                                 onPlaylistUrl = { url ->
                                     onNewIntent(Intent.parseUri(url, 0))
-                                }
+                                },
+                                onOpenPlayer = playerBottomSheetState::expandSoft
                             )
                         }
                     }

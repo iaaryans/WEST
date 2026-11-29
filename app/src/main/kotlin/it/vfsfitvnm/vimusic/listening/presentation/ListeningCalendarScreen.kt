@@ -102,6 +102,7 @@ fun ListeningCalendarScreen() {
         ListeningStatsCalculator.weekdayDistribution(points, zone)
     }
 
+    var activeRange by rememberSaveable { mutableStateOf(0) }
     val monthTotal = dayStats.values.sumOf { it.playedMs }
     val monthActiveDays = dayStats.values.count { it.playedMs > 0 }
 
@@ -115,10 +116,7 @@ fun ListeningCalendarScreen() {
             .fillMaxSize()
     ) {
         item(key = "header", contentType = 0) {
-            Header(
-                title = "Listening Calendar",
-                modifier = Modifier.padding(end = 16.dp)
-            ) {
+            InsightHeader("Listening Calendar") {
                 HeaderIconButton(
                     icon = R.drawable.chevron_back,
                     color = colorPalette.text,
@@ -153,7 +151,8 @@ fun ListeningCalendarScreen() {
         item(key = "heatmap", contentType = 2) {
             Column(
                 verticalArrangement = Arrangement.spacedBy(10.dp),
-                modifier = Modifier.padding(horizontal = 16.dp)
+                modifier = Modifier.padding(horizontal = 16.dp).fillMaxWidth()
+                    .clip(RoundedCornerShape(18.dp)).background(colorPalette.background1).padding(12.dp)
             ) {
                 CalendarHeatmap(
                     yearMonth = yearMonth,
@@ -177,36 +176,16 @@ fun ListeningCalendarScreen() {
             Column(
                 verticalArrangement = Arrangement.spacedBy(10.dp),
                 modifier = Modifier.padding(horizontal = 16.dp)
+                    .fillMaxWidth().clip(RoundedCornerShape(18.dp))
+                    .background(colorPalette.background1).padding(12.dp)
             ) {
                 SectionTitle("Most active days")
-                if (mostActive.isEmpty() || mostActive.first().playedMs == 0L) {
-                    BasicText(
-                        text = "Nothing recorded this month yet",
-                        style = typography.xxs.secondary
-                    )
+                InsightSegments(listOf("This month", "All time"), activeRange, { activeRange = it })
+                val activeDays = if (activeRange == 0) mostActive else allTimeMostActive
+                if (activeDays.none { it.playedMs > 0 }) {
+                    BasicText("Nothing recorded yet", style = typography.xxs.secondary)
                 } else {
-                    mostActive.filter { it.playedMs > 0 }.forEach { day ->
-                        MostActiveDayRow(day)
-                    }
-                }
-            }
-        }
-
-        item(key = "most-active-all-time", contentType = 5) {
-            Column(
-                verticalArrangement = Arrangement.spacedBy(10.dp),
-                modifier = Modifier.padding(horizontal = 16.dp)
-            ) {
-                SectionTitle("All-time most active days")
-                if (allTimeMostActive.isEmpty() || allTimeMostActive.first().playedMs == 0L) {
-                    BasicText(
-                        text = "Nothing recorded yet",
-                        style = typography.xxs.secondary
-                    )
-                } else {
-                    allTimeMostActive.filter { it.playedMs > 0 }.forEach { day ->
-                        MostActiveDayRow(day)
-                    }
+                    activeDays.filter { it.playedMs > 0 }.forEach { MostActiveDayRow(it) }
                 }
             }
         }

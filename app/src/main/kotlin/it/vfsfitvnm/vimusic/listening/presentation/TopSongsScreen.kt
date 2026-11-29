@@ -54,7 +54,6 @@ fun TopSongsScreen() {
     var limit by rememberSaveable { mutableStateOf(10) }
     var periodType by rememberSaveable { mutableStateOf(ListeningPeriodType.AllTime) }
     var showLimitDialog by rememberSaveable { mutableStateOf(false) }
-    var showPeriodDialog by rememberSaveable { mutableStateOf(false) }
 
     var entries by persistList<TopSongEntry>("listening/topSongs")
 
@@ -76,20 +75,6 @@ fun TopSongsScreen() {
         )
     }
 
-    if (showPeriodDialog) {
-        ValueSelectorDialog(
-            onDismiss = { showPeriodDialog = false },
-            title = "Period",
-            selectedValue = periodType,
-            values = listOf(
-                ListeningPeriodType.Month,
-                ListeningPeriodType.Year,
-                ListeningPeriodType.AllTime
-            ),
-            onValueSelected = { periodType = it },
-            valueText = { it.label }
-        )
-    }
 
     LazyColumn(
         contentPadding = LocalPlayerAwareWindowInsets.current
@@ -100,16 +85,7 @@ fun TopSongsScreen() {
             .fillMaxSize()
     ) {
         item(key = "header", contentType = 0) {
-            Header(
-                title = "Top Songs",
-                modifier = Modifier.padding(end = 16.dp)
-            ) {
-                HeaderIconButton(
-                    icon = R.drawable.time,
-                    color = colorPalette.text,
-                    onClick = { showPeriodDialog = true }
-                )
-
+            InsightHeader("Top Songs") {
                 HeaderIconButton(
                     icon = R.drawable.sort,
                     color = colorPalette.text,
@@ -118,22 +94,34 @@ fun TopSongsScreen() {
             }
         }
 
+        item(key = "period") { InsightRankingPeriod(periodType) { periodType = it } }
+
         if (entries.isEmpty()) {
             item(key = "empty", contentType = 1) {
                 Box(modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp)) {
                     EmptyState(
                         title = "No plays yet",
-                        text = "Songs you listen to for at least 30 seconds appear here."
+                        text = "Songs you listen to appear here after a play is counted."
                     )
                 }
             }
         } else {
+            item(key = "featured") {
+                val entry = entries.first()
+                InsightFeatured("Top song", entry.title ?: entry.songId,
+                    entry.artistsText.orEmpty() + " · " + it.vfsfitvnm.vimusic.listening.domain.formatPlural(entry.playCount, "play") +
+                        " · " + it.vfsfitvnm.vimusic.listening.domain.formatListeningDuration(entry.totalPlayedMs),
+                    entry.songId, entry.thumbnailUrl, song = true) {
+                    binder?.stopRadio()
+                    binder?.player?.forcePlayAtIndex(entries.map(TopSongEntry::asMediaItem), 0)
+                }
+            }
             itemsIndexed(
-                items = entries,
+                items = entries.drop(1),
                 key = { _, entry -> entry.songId }
             ) { index, entry ->
                 TopTrackItem(
-                    rank = index + 1,
+                    rank = index + 2,
                     entry = entry,
                     thumbnailSizePx = Dimensions.thumbnails.song.px,
                     thumbnailSizeDp = Dimensions.thumbnails.song,
@@ -142,7 +130,7 @@ fun TopSongsScreen() {
                         binder?.stopRadio()
                         binder?.player?.forcePlayAtIndex(
                             entries.map(TopSongEntry::asMediaItem),
-                            index
+                            index + 1
                         )
                     }
                 )

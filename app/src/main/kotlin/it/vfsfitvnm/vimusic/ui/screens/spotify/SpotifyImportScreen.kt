@@ -5,6 +5,14 @@ import it.vfsfitvnm.compose.persist.persist
 import androidx.compose.animation.ExperimentalAnimationApi
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.platform.LocalClipboardManager
+import androidx.compose.ui.graphics.ColorFilter
+import androidx.compose.ui.layout.ContentScale
+import it.vfsfitvnm.vimusic.ui.components.themed.HeaderIconButton
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -51,7 +59,6 @@ import it.vfsfitvnm.vimusic.models.Playlist
 import it.vfsfitvnm.vimusic.models.SongPlaylistMap
 import it.vfsfitvnm.vimusic.spotify.SpotifyImportTrack
 import it.vfsfitvnm.vimusic.spotify.SpotifyImporter
-import it.vfsfitvnm.vimusic.ui.components.themed.Scaffold
 import it.vfsfitvnm.vimusic.ui.components.themed.SecondaryTextButton
 import it.vfsfitvnm.vimusic.ui.screens.globalRoutes
 import it.vfsfitvnm.vimusic.ui.styling.LocalAppearance
@@ -94,10 +101,7 @@ fun SpotifyImportScreen(
             track.title.trim().lowercase(java.util.Locale.ROOT), language.orEmpty().trim().lowercase(java.util.Locale.ROOT))).toString()
     var rememberVersion by rememberSaveable { mutableStateOf(true) }
 
-    // Status bar height, used to line the compact toolbar title up with the
-    // sidebar's back button (both centered on the same row).
-    val topInset = LocalPlayerAwareWindowInsets.current
-        .asPaddingValues().calculateTopPadding()
+    val clipboard = LocalClipboardManager.current
 
     var link by rememberSaveable { mutableStateOf("") }
     var selectedLanguage by rememberSaveable { mutableStateOf("No Preference") }
@@ -211,15 +215,7 @@ fun SpotifyImportScreen(
         globalRoutes()
 
         host {
-            Scaffold(
-                topIconButtonId = R.drawable.chevron_back,
-                onTopIconButtonClick = pop,
-                tabIndex = 0,
-                onTabChanged = { },
-                tabColumnContent = { Item ->
-                    Item(0, "Spotify Import", R.drawable.playlist)
-                }
-            ) { _ ->
+            Box(Modifier.fillMaxSize()) {
                 Column(
                     verticalArrangement = Arrangement.spacedBy(14.dp),
                     modifier = Modifier
@@ -228,42 +224,36 @@ fun SpotifyImportScreen(
                         .verticalScroll(rememberScrollState())
                         .padding(
                             LocalPlayerAwareWindowInsets.current
-                                .only(WindowInsetsSides.Horizontal + WindowInsetsSides.Bottom)
+                                .only(WindowInsetsSides.Horizontal + WindowInsetsSides.Vertical)
                                 .asPaddingValues()
                         )
                         .padding(horizontal = 16.dp, vertical = 16.dp)
                 ) {
-                    // Compact toolbar: a smaller title that sits on the same row
-                    // as the sidebar's back button instead of the oversized
-                    // scrolling header. The sidebar icon is centered 71dp below
-                    // the status bar (48dp offset + 12dp padding + 11dp half
-                    // icon); the row mirrors that center: 16dp column padding +
-                    // 33dp + half of the 44dp row height. The title itself is
-                    // pushed to the trailing (right) edge, staying vertically
-                    // centered with the back button and clear of the rail.
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.End,
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(top = topInset + 33.dp)
-                            .height(44.dp)
-                    ) {
-                        BasicText(
-                            text = "Spotify Import",
-                            style = typography.m.semiBold.copy(color = colorPalette.text),
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
-                        )
+                    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        HeaderIconButton(icon = R.drawable.chevron_back, color = colorPalette.text, onClick = pop)
+                        BasicText("Spotify Import", style = typography.l.semiBold, modifier = Modifier.weight(1f))
+                        Image(painterResource(R.drawable.spotify_logo), contentDescription = "Spotify",
+                            modifier = Modifier.size(30.dp))
                     }
-
-                    BasicText(
-                        text = "Paste a public Spotify playlist link. " +
-                            "Each track is matched on YouTube Music.",
-                        style = typography.xxs.secondary,
-                        maxLines = 2,
-                        overflow = TextOverflow.Ellipsis
-                    )
+                    if (result == null && draft == null) {
+                        Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(20.dp))
+                            .background(colorPalette.background1).padding(18.dp),
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                            verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                            Row(verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(16.dp)) {
+                                Image(painterResource(R.drawable.spotify_logo), "Spotify", Modifier.size(44.dp))
+                                Image(painterResource(R.drawable.chevron_forward), null, Modifier.size(20.dp),
+                                    colorFilter = ColorFilter.tint(colorPalette.textSecondary))
+                                Image(painterResource(if (colorPalette.isDark) R.drawable.west_logo_wordmark_dark else R.drawable.west_logo_wordmark_light),
+                                    "WEST", Modifier.width(110.dp).height(44.dp), contentScale = ContentScale.Fit)
+                            }
+                            BasicText("Your playlists. Now on WEST.", style = typography.m.semiBold)
+                            BasicText("Import a public Spotify playlist. Tracks are matched on YouTube Music.",
+                                style = typography.xs.secondary.copy(textAlign = androidx.compose.ui.text.style.TextAlign.Center))
+                        }
+                    }
 
                     val outcome = result
                     if (outcome != null) {
@@ -319,6 +309,10 @@ fun SpotifyImportScreen(
                         if (resetChoices) it.vfsfitvnm.vimusic.ui.components.themed.ConfirmationDialog(
                             text = "Forget all saved song versions?", confirmText = "Reset",
                             onDismiss = { resetChoices = false }, onConfirm = { preferences.edit().clear().apply(); resetChoices = false })
+                        BasicText("Playlist link", style = typography.s.semiBold)
+                        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            Box(Modifier.weight(1f)) {
                         BasicTextField(
                             value = link,
                             onValueChange = {
@@ -330,12 +324,13 @@ fun SpotifyImportScreen(
                             },
                             textStyle = typography.xs.semiBold.copy(color = colorPalette.text),
                             singleLine = true,
+                            enabled = !working,
                             keyboardOptions = KeyboardOptions(
                                 keyboardType = KeyboardType.Uri,
                                 imeAction = ImeAction.Done
                             ),
                             keyboardActions = KeyboardActions(
-                                onDone = { if (link.isNotBlank() && !working) start() }
+                                onDone = { if (SpotifyImporter.extractPlaylistId(link) != null && !working) start() }
                             ),
                             cursorBrush = SolidColor(colorPalette.text),
                             decorationBox = { innerTextField ->
@@ -343,13 +338,13 @@ fun SpotifyImportScreen(
                                     contentAlignment = Alignment.CenterStart,
                                     modifier = Modifier
                                         .fillMaxWidth()
-                                        .clip(RoundedCornerShape(8.dp))
+                                        .clip(RoundedCornerShape(12.dp))
                                         .background(colorPalette.background1)
                                         .padding(all = 16.dp)
                                 ) {
                                     if (link.isEmpty()) {
                                         BasicText(
-                                            text = "https://open.spotify.com/playlist/…",
+                                            text = "Spotify playlist link",
                                             style = typography.xs.semiBold.secondary,
                                             maxLines = 1,
                                             softWrap = false,
@@ -361,46 +356,50 @@ fun SpotifyImportScreen(
                             }
                         )
 
-                        BasicText(
-                            text = "Language preference",
-                            style = typography.xxs.semiBold.copy(color = colorPalette.textSecondary)
-                        )
+                            }
+                            Box(Modifier.clip(RoundedCornerShape(12.dp)).background(colorPalette.background1)
+                                .clickable(enabled = !working) {
+                                    clipboard.getText()?.text?.trim()?.let { link = it; failed = false; status = null }
+                                }.heightIn(min = 48.dp).padding(horizontal = 16.dp),
+                                contentAlignment = Alignment.Center) {
+                                BasicText("Paste", style = typography.xs.semiBold.copy(color = colorPalette.accent))
+                            }
+                            if (link.isNotBlank()) HeaderIconButton(icon = R.drawable.close, color = colorPalette.textSecondary,
+                                enabled = !working, onClick = { link = ""; status = null; failed = false })
+                        }
 
-                        SpotifyImporter.IMPORT_LANGUAGES
-                            .chunked(4)
-                            .forEach { rowLanguages ->
-                                Row(
-                                    horizontalArrangement = Arrangement.spacedBy(6.dp),
-                                    modifier = Modifier.fillMaxWidth()
-                                ) {
+                        var languageExpanded by rememberSaveable { mutableStateOf(false) }
+                        Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(18.dp))
+                            .background(colorPalette.background1).padding(12.dp),
+                            verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                            Row(Modifier.fillMaxWidth().clickable(enabled = !working) { languageExpanded = !languageExpanded }
+                                .heightIn(min = 48.dp), verticalAlignment = Alignment.CenterVertically) {
+                                Column(Modifier.weight(1f)) {
+                                    BasicText("Language preference", style = typography.xs.secondary)
+                                    BasicText(selectedLanguage, style = typography.s.semiBold)
+                                }
+                                Image(painterResource(if (languageExpanded) R.drawable.chevron_up else R.drawable.chevron_down),
+                                    contentDescription = if (languageExpanded) "Collapse languages" else "Choose language",
+                                    modifier = Modifier.size(20.dp), colorFilter = ColorFilter.tint(colorPalette.textSecondary))
+                            }
+                            if (languageExpanded) SpotifyImporter.IMPORT_LANGUAGES.chunked(3).forEach { rowLanguages ->
+                                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                                     rowLanguages.forEach { language ->
                                         val selected = language == selectedLanguage
-                                        Box(
-                                            contentAlignment = Alignment.Center,
-                                            modifier = Modifier
-                                                .weight(1f)
-                                                .clip(RoundedCornerShape(percent = 50))
-                                                .background(
-                                                    if (selected) colorPalette.accent
-                                                    else colorPalette.background1
-                                                )
-                                                .clickable(enabled = !working) {
-                                                    selectedLanguage = language
-                                                }
-                                                .padding(vertical = 7.dp)
-                                        ) {
-                                            BasicText(
-                                                text = language,
-                                                style = typography.xxs.medium.copy(
-                                                    color = if (selected) colorPalette.onAccent
-                                                    else colorPalette.textSecondary,
-                                                    fontSize = 10.sp
-                                                )
-                                            )
+                                        Box(Modifier.weight(1f).clip(RoundedCornerShape(12.dp))
+                                            .background(if (selected) colorPalette.accent else colorPalette.background2)
+                                            .clickable(enabled = !working) { selectedLanguage = language; languageExpanded = false }
+                                            .heightIn(min = 44.dp).padding(horizontal = 4.dp, vertical = 6.dp),
+                                            contentAlignment = Alignment.Center) {
+                                            BasicText(language, style = typography.xxs.semiBold.copy(
+                                                color = if (selected) colorPalette.onAccent else colorPalette.text),
+                                                maxLines = 2)
                                         }
                                     }
+                                    repeat(3 - rowLanguages.size) { Box(Modifier.weight(1f)) }
                                 }
                             }
+                        }
 
                         if (selectedLanguage == "Manual / Other") {
                             BasicTextField(
@@ -432,40 +431,37 @@ fun SpotifyImportScreen(
                         }
 
                         val currentStatus = status
-                        if (currentStatus != null) {
-                            BasicText(
-                                text = currentStatus,
-                                style = typography.xxs.medium.copy(
-                                    color = if (failed) colorPalette.red else colorPalette.text
-                                )
-                            )
-                        }
-
-                        if (working && progressTotal > 0) {
-                            Box(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .height(4.dp)
-                                    .clip(RoundedCornerShape(2.dp))
-                                    .background(colorPalette.background2)
-                            ) {
-                                Box(
-                                    modifier = Modifier
-                                        .fillMaxWidth(progressDone.toFloat() / progressTotal)
-                                        .height(4.dp)
-                                        .background(colorPalette.accent)
-                                )
+                        if (currentStatus != null || working) {
+                            Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp))
+                                .background(colorPalette.background1).padding(14.dp),
+                                verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                BasicText(currentStatus ?: "Importing playlist…",
+                                    style = typography.xs.semiBold.copy(color = if (failed) colorPalette.red else colorPalette.text))
+                                if (working && progressTotal > 0) {
+                                    Box(Modifier.fillMaxWidth().height(6.dp).clip(RoundedCornerShape(3.dp))
+                                        .background(colorPalette.background2)) {
+                                        Box(Modifier.fillMaxWidth((progressDone.toFloat() / progressTotal).coerceIn(0f, 1f))
+                                            .height(6.dp).background(colorPalette.accent))
+                                    }
+                                    BasicText("$"+"progressDone of $"+"progressTotal tracks", style = typography.xxs.secondary)
+                                }
                             }
                         }
 
-                        SecondaryTextButton(
-                            text = if (working) "Cancel" else "Import",
-                            onClick = {
-                                if (working) importJob?.cancel() else start()
-                            },
-                            enabled = link.isNotBlank() || working,
-                            modifier = Modifier.align(Alignment.CenterHorizontally)
-                        )
+                        val canImport = working || SpotifyImporter.extractPlaylistId(link) != null
+                        Box(Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp))
+                            .background(if (canImport) colorPalette.accent else colorPalette.background2)
+                            .clickable(enabled = canImport) { if (working) importJob?.cancel() else start() }
+                            .heightIn(min = 52.dp).padding(12.dp), contentAlignment = Alignment.Center) {
+                            BasicText(if (working) "Cancel import" else "Import playlist",
+                                style = typography.s.semiBold.copy(
+                                    color = if (canImport) colorPalette.onAccent else colorPalette.textDisabled))
+                        }
+                        if (link.isNotBlank() && !canImport && !working) BasicText(
+                            "Enter a public Spotify playlist link", style = typography.xxs.secondary)
+                        BasicText("No Spotify login required", style = typography.xxs.secondary,
+                            modifier = Modifier.align(Alignment.CenterHorizontally))
+
                     }
                 }
             }
@@ -492,8 +488,11 @@ private fun ImportSummary(
 
     Column(
         verticalArrangement = Arrangement.spacedBy(12.dp),
-        modifier = Modifier.fillMaxWidth()
+        modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(20.dp))
+            .background(colorPalette.background1).padding(16.dp)
     ) {
+        Image(painterResource(R.drawable.checkmark), "Import complete", Modifier.size(30.dp),
+            colorFilter = ColorFilter.tint(colorPalette.accent))
         BasicText(
             text = "Imported \"${result.playlistName}\"",
             style = typography.s.semiBold.copy(color = colorPalette.text)
