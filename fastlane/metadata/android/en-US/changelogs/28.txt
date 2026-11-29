@@ -1,0 +1,6 @@
+Redesigned Listening Insights with cleaner rankings and calendar.
+Improved artist photos and album artwork recovery.
+Refined WEST Wrapped with official branding.
+Redesigned Spotify playlist import.
+Simplified first-launch personalization to four steps.
+Cleaner update popup with feature-only release notes.
