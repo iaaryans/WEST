@@ -1,5 +1,7 @@
 package it.vfsfitvnm.vimusic.ui.components.themed
 
+import it.vfsfitvnm.vimusic.ui.styling.glassSurface
+
 import androidx.annotation.DrawableRes
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.ui.draw.clip
@@ -39,7 +41,7 @@ inline fun Menu(
         modifier = modifier
             .padding(start = 8.dp, end = 8.dp, top = 48.dp)
             .clip(RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp))
-            .background(colorPalette.background1)
+            .background(colorPalette.glassSurface)
             .verticalScroll(rememberScrollState())
             .fillMaxWidth()
             .padding(top = 2.dp)
