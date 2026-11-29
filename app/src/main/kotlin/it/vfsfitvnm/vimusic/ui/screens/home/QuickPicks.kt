@@ -96,6 +96,17 @@ fun QuickPicks(
     val (palette, typography) = LocalAppearance.current
     val binder = LocalPlayerServiceBinder.current
     val menuState = LocalMenuState.current
+    val artworkContext = LocalContext.current.applicationContext
+    LaunchedEffect(artworkContext) {
+        kotlinx.coroutines.delay(1500)
+        try {
+            it.vfsfitvnm.vimusic.ui.performance.MusicBrowseCache.warmMoodspace(artworkContext)
+        } catch (cancel: kotlinx.coroutines.CancellationException) {
+            throw cancel
+        } catch (_: Exception) {
+            // Prefetch is optional; normal Moodspace loading remains available.
+        }
+    }
 
     var trending by persist<Song?>("home/trending")
     var relatedPageResult by persist<Result<Innertube.RelatedPage?>?>("home/relatedPageResult")
