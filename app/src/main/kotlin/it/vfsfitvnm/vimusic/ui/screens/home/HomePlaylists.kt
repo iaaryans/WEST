@@ -1,4 +1,6 @@
 package it.vfsfitvnm.vimusic.ui.screens.home
+
+import it.vfsfitvnm.vimusic.ui.components.themed.browsePageColor
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -126,7 +128,7 @@ fun HomePlaylists(
             ),
             modifier = Modifier
                 .fillMaxSize()
-                .background(colorPalette.background0)
+                .background(browsePageColor(colorPalette.background0))
         ) {
             item(key = "header", contentType = 0, span = { GridItemSpan(maxLineSpan) }) {
                 Header(title = "Playlists") {
