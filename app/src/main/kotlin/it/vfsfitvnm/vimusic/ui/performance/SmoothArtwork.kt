@@ -1,5 +1,6 @@
 package it.vfsfitvnm.vimusic.ui.performance
 
+import android.content.Context
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
@@ -21,12 +22,7 @@ internal fun SmoothArtwork(
     val context = LocalContext.current
     val bounded = HomeArtworkPolicy.pixels(targetPixels)
     val request = remember(context, url, bounded) {
-        ImageRequest.Builder(context)
-            .data(HomeArtworkPolicy.requestUrl(url, bounded))
-            .size(bounded, bounded)
-            .crossfade(false)
-            .allowHardware(true)
-            .build()
+        boundedArtworkRequest(context, url, bounded)
     }
     AsyncImage(
         model = request,
@@ -35,4 +31,14 @@ internal fun SmoothArtwork(
         colorFilter = colorFilter,
         modifier = modifier
     )
+}
+
+internal fun boundedArtworkRequest(context: Context, url: String?, targetPixels: Int): ImageRequest {
+    val bounded = HomeArtworkPolicy.pixels(targetPixels)
+    return ImageRequest.Builder(context)
+        .data(HomeArtworkPolicy.requestUrl(url, bounded))
+        .size(bounded, bounded)
+        .crossfade(false)
+        .allowHardware(true)
+        .build()
 }
