@@ -212,7 +212,7 @@ fun QuickPicks(
                             BasicText("Listen now", style = typography.xs.secondary)
                         }
                         Row(verticalAlignment = Alignment.CenterVertically) {
-                            WestHomeActions(onSettings)
+                            WestHomeActions(onSettings, onInsights)
                         }
                     }
                 }
@@ -525,7 +525,7 @@ private fun HomeNowPlayingShelf() {
 }
 
 @Composable
-private fun WestHomeActions(onSettings: () -> Unit) {
+private fun WestHomeActions(onSettings: () -> Unit, onInsights: () -> Unit) {
     val (palette, type) = LocalAppearance.current
     val state by AppUpdateManager.state.collectAsState()
     val release by AppUpdateManager.availableRelease.collectAsState()
@@ -549,6 +549,8 @@ private fun WestHomeActions(onSettings: () -> Unit) {
             modifier = Modifier.padding(12.dp).size(22.dp),
             description = if (state is UpdateUiState.ReadyToInstall) "Install update" else "Download update")
     }
+    IconButton(onClick = onInsights, icon = R.drawable.west_insights,
+        color = palette.text, modifier = Modifier.padding(12.dp).size(22.dp), description = "Listening Insights")
     IconButton(onClick = onSettings, icon = R.drawable.gear,
         color = palette.text, modifier = Modifier.padding(12.dp).size(22.dp), description = "Settings")
 }
