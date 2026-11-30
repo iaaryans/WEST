@@ -12,8 +12,8 @@ android {
         minSdk = 21
         targetSdk = 34
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
-        versionCode = 31
-        versionName = "0.5.16"
+        versionCode = 32
+        versionName = "0.5.17"
     }
 
     splits {
@@ -99,6 +99,7 @@ kapt {
 }
 
 dependencies {
+    implementation("com.squareup.okhttp3:okhttp:4.10.0")
     implementation("androidx.work:work-runtime-ktx:2.9.1")
     implementation(projects.composePersist)
     implementation(projects.composeRouting)

@@ -259,6 +259,7 @@ class PlayerService : InvincibleService(), Player.Listener, PlaybackStatsListene
 
         player.skipSilenceEnabled = preferences.getBoolean(skipSilenceKey, false)
         player.addListener(this)
+        it.vfsfitvnm.vimusic.together.WestTogether.attach(player)
         player.addAnalyticsListener(PlaybackStatsListener(false, this))
 
         // Listening statistics: an isolated Player.Listener that records
@@ -300,6 +301,7 @@ class PlayerService : InvincibleService(), Player.Listener, PlaybackStatsListene
     }
 
     override fun onDestroy() {
+        it.vfsfitvnm.vimusic.together.WestTogether.detach()
         maybeSavePlayerQueue()
         destroyed = true
 
@@ -439,6 +441,7 @@ class PlayerService : InvincibleService(), Player.Listener, PlaybackStatsListene
 
     /** Refill only once per generation, never from two concurrent transition callbacks. */
     private fun maybeProcessRadio() {
+        if (it.vfsfitvnm.vimusic.together.WestTogether.active) return
         val source = radio ?: return
         if (!preferences.getBoolean(smartContinueEnabledKey, true)) return
         if (binder.isLoadingRadio || radioRefillJob?.isActive == true) return
@@ -1057,6 +1060,10 @@ class PlayerService : InvincibleService(), Player.Listener, PlaybackStatsListene
          * User-selected result remains first; already-loaded results follow in order.
          */
         fun skipToNextOrDiscover() {
+            if (it.vfsfitvnm.vimusic.together.WestTogether.active) {
+                it.vfsfitvnm.vimusic.together.WestTogether.control("next")
+                return
+            }
             if (player.mediaItemCount > 1 && player.hasNextMediaItem()) {
                 pendingSmartSkipGeneration = null
                 player.forceSeekToNext()

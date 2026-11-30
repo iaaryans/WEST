@@ -1,11 +1,14 @@
 package it.vfsfitvnm.vimusic.ui.screens.home
 
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.horizontalScroll
-import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -16,9 +19,13 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.style.TextOverflow
@@ -26,6 +33,7 @@ import androidx.compose.ui.unit.dp
 import it.vfsfitvnm.vimusic.LocalPlayerAwareWindowInsets
 import it.vfsfitvnm.vimusic.R
 import it.vfsfitvnm.vimusic.ui.components.themed.browsePageColor
+import it.vfsfitvnm.vimusic.ui.components.themed.LocalReducedMotion
 import it.vfsfitvnm.vimusic.ui.styling.LocalAppearance
 import it.vfsfitvnm.vimusic.ui.styling.glassSurface
 import it.vfsfitvnm.vimusic.utils.bold
@@ -67,21 +75,75 @@ internal fun LibraryPage(index: Int, select: (Int) -> Unit, search: String, onSe
                 field()
             } })
         LibraryShortcuts(favorites, offline)
-        Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 10.dp)
-            .clip(RoundedCornerShape(18.dp)).background(palette.glassSurface)
-            .horizontalScroll(rememberScrollState()).padding(4.dp),
-            horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-            listOf("Playlists", "Songs", "Artists", "Albums").forEachIndexed { i, label ->
-                Box(Modifier.clip(RoundedCornerShape(14.dp))
-                    .background(if (i == index) palette.accent.copy(alpha = .20f) else Color.Transparent)
-                    .selectable(i == index, role = Role.Tab, onClick = { select(i) })
-                    .heightIn(min = 44.dp).padding(horizontal = 12.dp), contentAlignment = Alignment.Center) {
-                    BasicText(label, style = type.xxs.semiBold.copy(color = if (i == index) palette.text else palette.textSecondary), maxLines = 1)
-                }
-            }
-        }
+        LibraryDragTabs(index, select)
         Box(Modifier.weight(1f)) {
             CompositionLocalProvider(LocalPlayerAwareWindowInsets provides insets.only(WindowInsetsSides.Bottom)) { content() }
+        }
+    }
+}
+
+/** Same continuous selection gesture as the main browse navigation. */
+@Composable
+internal fun LibraryDragTabs(index: Int, select: (Int) -> Unit) {
+    val (palette, type) = LocalAppearance.current
+    val labels = listOf("Playlists", "Songs", "Artists", "Albums")
+    val reduced = LocalReducedMotion.current
+    val currentIndex by rememberUpdatedState(index)
+    val currentSelect by rememberUpdatedState(select)
+    var drag by remember { mutableStateOf<Float?>(null) }
+    val position by animateFloatAsState(
+        drag ?: index.toFloat(),
+        tween(if (reduced || drag != null) 0 else 250, easing = FastOutSlowInEasing)
+    )
+    val highlighted = kotlin.math.round(drag ?: index.toFloat()).toInt()
+    Row(
+        Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 10.dp)
+            .clip(RoundedCornerShape(18.dp)).background(palette.glassSurface).padding(4.dp)
+            .drawBehind {
+                val width = size.width / labels.size
+                drawRoundRect(
+                    color = palette.accent.copy(alpha = .20f),
+                    topLeft = Offset(width * position, 0f),
+                    size = Size(width, size.height),
+                    cornerRadius = CornerRadius(14.dp.toPx())
+                )
+            }
+            .pointerInput(Unit) {
+                detectHorizontalDragGestures(
+                    onDragStart = { point ->
+                        val width = size.width.toFloat() / labels.size
+                        drag = (point.x / width - .5f).coerceIn(0f, labels.lastIndex.toFloat())
+                    },
+                    onHorizontalDrag = { change, delta ->
+                        change.consume()
+                        val width = size.width.toFloat() / labels.size
+                        drag = ((drag ?: currentIndex.toFloat()) + delta / width)
+                            .coerceIn(0f, labels.lastIndex.toFloat())
+                    },
+                    onDragEnd = {
+                        val next = kotlin.math.round(drag ?: currentIndex.toFloat()).toInt()
+                            .coerceIn(0, labels.lastIndex)
+                        currentSelect(next)
+                        drag = null
+                    },
+                    onDragCancel = { drag = null }
+                )
+            }
+    ) {
+        labels.forEachIndexed { i, label ->
+            val tint by animateColorAsState(
+                if (i == highlighted) palette.text else palette.textSecondary,
+                tween(if (reduced || drag != null) 0 else 170)
+            )
+            Box(
+                Modifier.weight(1f).clip(RoundedCornerShape(14.dp))
+                    .selectable(i == index, role = Role.Tab, onClick = { select(i) })
+                    .heightIn(min = 44.dp).padding(horizontal = 2.dp),
+                contentAlignment = Alignment.Center
+            ) {
+                BasicText(label, style = type.xxs.semiBold.copy(color = tint),
+                    maxLines = 1, overflow = TextOverflow.Ellipsis)
+            }
         }
     }
 }
