@@ -126,6 +126,8 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.cancellable
 import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.plus
@@ -284,8 +286,6 @@ class PlayerService : InvincibleService(), Player.Listener, PlaybackStatsListene
         listeningTracker = ListeningTracker(this, player)
         player.addListener(listeningTracker)
 
-        maybeRestorePlayerQueue()
-
         mediaSession = MediaSession(baseContext, "PlayerService")
         mediaSession.setFlags(MediaSession.FLAG_HANDLES_MEDIA_BUTTONS or MediaSession.FLAG_HANDLES_TRANSPORT_CONTROLS)
         mediaSession.setCallback(SessionCallback(player, coroutineScope, binder::skipToNextOrDiscover))
@@ -307,10 +307,11 @@ class PlayerService : InvincibleService(), Player.Listener, PlaybackStatsListene
             registerReceiver(notificationActionReceiver, filter)
         }
 
+        maybeRestorePlayerQueue()
         maybeResumePlaybackWhenDeviceConnected()
         coroutineScope.launch(Dispatchers.Main) {
-            it.vfsfitvnm.vimusic.together.WestTogether.room.collectLatest { room ->
-                val inParty = room.code.isNotBlank()
+            it.vfsfitvnm.vimusic.together.WestTogether.room
+                .map { it.code.isNotBlank() }.distinctUntilChanged().collectLatest { inParty ->
                 if (destroyed) return@collectLatest
                 updatePartyWakeLock(inParty)
                 if (inParty) {
@@ -334,8 +335,9 @@ class PlayerService : InvincibleService(), Player.Listener, PlaybackStatsListene
                     while (true) {
                         kotlinx.coroutines.delay(60_000L)
                         if (destroyed) break
-                        partyWakeLock?.let { if (it.isHeld) it.release() }
-                        updatePartyWakeLock(true)
+                        // Non-reference-counted acquire renews the timeout without a CPU-sleep gap.
+                        val lock = partyWakeLock
+                        if (lock != null) lock.acquire(120_000L) else updatePartyWakeLock(true)
                     }
                 }
             }
@@ -350,8 +352,12 @@ class PlayerService : InvincibleService(), Player.Listener, PlaybackStatsListene
     }
 
     override fun onDestroy() {
+        destroyed = true
         updatePartyWakeLock(false)
         it.vfsfitvnm.vimusic.together.WestTogether.detach()
+        // Restore/save only the personal queue, not the party queue.
+        // The existing save guard checks destroyed, so permit this final save.
+        destroyed = false
         maybeSavePlayerQueue()
         destroyed = true
 
@@ -801,9 +807,15 @@ class PlayerService : InvincibleService(), Player.Listener, PlaybackStatsListene
 
             val keepPartyActive = it.vfsfitvnm.vimusic.together.WestTogether.active
             if ((player.shouldBePlaying || keepPartyActive) && !isNotificationStarted) {
-                isNotificationStarted = true
-                startForegroundService(this@PlayerService, intent<PlayerService>())
-                startForeground(NotificationId, notification)
+                try {
+                    startForegroundService(this@PlayerService, intent<PlayerService>())
+                    startForeground(NotificationId, notification)
+                    isNotificationStarted = true
+                } catch (_: IllegalStateException) {
+                    // Background foreground-service restrictions vary by Android version.
+                    notificationManager?.notify(NotificationId, notification)
+                    return
+                }
                 makeInvincible(false)
                 sendOpenEqualizerIntent()
             } else {
