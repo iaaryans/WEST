@@ -3,6 +3,7 @@ package it.vfsfitvnm.vimusic.together
 import android.content.Context
 import android.net.Uri
 import android.os.SystemClock
+import android.util.Log
 import androidx.media3.common.MediaItem
 import androidx.media3.common.MediaMetadata
 import androidx.media3.common.Player
@@ -35,6 +36,10 @@ object WestTogether {
     private var session: Session? = null
     private var generation = 0
     private var applying = false
+    private var suppressUntil = 0L
+    private var clockSynced = false
+    private var pendingSeed = false
+    private var lastCorrectionAt = 0L
     private var playback: JSONObject? = null
     private var queue = JSONArray()
     private var queueSeq = -1L
@@ -52,7 +57,7 @@ object WestTogether {
 
     private val listener = object : Player.Listener {
         override fun onEvents(player: Player, events: Player.Events) {
-            if (!active || applying || mutable.value.status != "Connected") return
+            if (!active || applying || !clockSynced || SystemClock.elapsedRealtime() < suppressUntil || mutable.value.status != "Connected") return
             if (mutable.value.hostOnly && !mutable.value.host) {
                 if (events.containsAny(Player.EVENT_TIMELINE_CHANGED, Player.EVENT_POSITION_DISCONTINUITY, Player.EVENT_PLAY_WHEN_READY_CHANGED)) reconcile(true)
                 return
@@ -91,7 +96,6 @@ object WestTogether {
     }
     fun enter(context: Context, address: String, nickname: String, code: String?) {
         if (active || mutable.value.busy) return
-        if (player == null) { mutable.value = Room(status = "Player is starting. Try again."); return }
         val base = address.trim().trimEnd('/')
         val url = base.toHttpUrlOrNull()
         if (url == null || !url.isHttps || url.username.isNotEmpty() || url.password.isNotEmpty() ||
@@ -99,7 +103,7 @@ object WestTogether {
             mutable.value = Room(status = "Enter an HTTPS server address and nickname")
             return
         }
-        val normalized = code?.trim()?.uppercase()
+        val normalized = code?.trim()?.uppercase(java.util.Locale.ROOT)
         if (normalized != null && !normalized.matches(Regex("[A-Z0-9]{6}"))) {
             mutable.value = Room(status = "Enter a six-character room code")
             return
@@ -111,14 +115,22 @@ object WestTogether {
         mutable.value = Room(status = "Connecting…", busy = true)
         scope.launch {
             try {
+                withTimeoutOrNull(10_000L) { while (player == null && attempt == generation) delay(100) }
+                if (attempt != generation) return@launch
+                if (player == null) error("Player is starting. Try again.")
                 val body = JSONObject().put("userId", id).put("deviceId", id).put("displayName", nickname.trim().take(40))
                 val endpoint = if (normalized == null) "/api/parties" else "/api/parties/$normalized/join"
                 val request = Request.Builder().url(base + endpoint).post(body.toString().toRequestBody("application/json".toMediaType())).build()
                 val result = withContext(Dispatchers.IO) {
                     http.newCall(request).execute().use {
-                        val data = JSONObject(it.body?.string().orEmpty())
-                        if (!it.isSuccessful) error(data.optString("message", "Could not join room"))
-                        data
+                        val data = runCatching { JSONObject(it.body?.string().orEmpty()) }.getOrNull()
+                        if (!it.isSuccessful) error(when (it.code) {
+                            404 -> "Room not found or expired. Check the invitation."
+                            429 -> "Too many attempts. Please try again shortly."
+                            502, 503, 504 -> "Server is waking up. Try again shortly."
+                            else -> data?.optString("message")?.takeIf { message -> message.isNotBlank() } ?: "Could not join room"
+                        })
+                        data ?: error("Server unavailable. Try again.")
                     }
                 }
                 if (attempt != generation) return@launch
@@ -128,8 +140,13 @@ object WestTogether {
                 queue = JSONArray()
                 queueSeq = -1L
                 bestRtt = Long.MAX_VALUE
+                clockSynced = false
+                pendingSeed = normalized == null
+                suppressUntil = 0L
+                lastCorrectionAt = 0L
                 disconnectedAt = 0
-                offset = result.optLong("serverMs", System.currentTimeMillis()) - SystemClock.elapsedRealtime()
+                offset = (result.optJSONObject("party")?.optLong("serverMs", System.currentTimeMillis())
+                    ?: System.currentTimeMillis()) - SystemClock.elapsedRealtime()
                 player?.let {
                     oldRepeat = it.repeatMode
                     oldShuffle = it.shuffleModeEnabled
@@ -137,7 +154,12 @@ object WestTogether {
                     it.shuffleModeEnabled = false
                 }
                 mutable.value = Room(code = s.code, status = "Connecting…")
-                connect(s, attempt, normalized == null)
+                result.optJSONObject("party")?.let { snapshot ->
+                    updateMembers(snapshot)
+                    snapshot.optJSONObject("queue")?.let(::updateQueue)
+                    playback = snapshot.optJSONObject("playback")
+                }
+                connect(s, attempt)
             } catch (e: CancellationException) { throw e }
             catch (e: Exception) {
                 if (attempt == generation) mutable.value = Room(status = e.message ?: "Connection failed")
@@ -145,16 +167,19 @@ object WestTogether {
         }
     }
 
-    private fun connect(s: Session, attempt: Int, seed: Boolean) {
+    private fun connect(s: Session, attempt: Int) {
         val request = Request.Builder().url(s.base + "/ws/parties/" + s.code)
             .header("Authorization", "Bearer " + s.token).build()
         socket = http.newWebSocket(request, object : WebSocketListener() {
             override fun onOpen(ws: WebSocket, response: Response) {
                 scope.launch {
                     if (generation != attempt || socket != ws) { ws.cancel(); return@launch }
-                    send(JSONObject().put("type", "ping").put("clientMs", SystemClock.elapsedRealtime()))
                     correction?.cancel()
                     correction = scope.launch {
+                        repeat(4) {
+                            send(JSONObject().put("type", "ping").put("clientMs", SystemClock.elapsedRealtime()))
+                            delay(300)
+                        }
                         while (isActive) {
                             delay(3000)
                             send(JSONObject().put("type", "ping").put("clientMs", SystemClock.elapsedRealtime()))
@@ -166,11 +191,18 @@ object WestTogether {
             override fun onMessage(ws: WebSocket, text: String) {
                 scope.launch {
                     if (generation != attempt || socket != ws) return@launch
-                    runCatching { receive(JSONObject(text), seed) }
+                    runCatching { receive(JSONObject(text)) }.onFailure { Log.w("WestTogether", "Invalid party frame", it) }
                 }
             }
             override fun onFailure(ws: WebSocket, t: Throwable, response: Response?) {
-                scope.launch { if (generation == attempt && socket == ws) lost(s, attempt) }
+                scope.launch {
+                    if (generation == attempt && socket == ws) {
+                        if (response?.code == 401 || response?.code == 404) {
+                            leave(false)
+                            mutable.value = Room(status = "Room not found or expired. Check the invitation.")
+                        } else lost(s, attempt)
+                    }
+                }
             }
             override fun onClosed(ws: WebSocket, code: Int, reason: String) {
                 scope.launch { if (generation == attempt && socket == ws) lost(s, attempt) }
@@ -180,6 +212,8 @@ object WestTogether {
     private fun lost(s: Session, attempt: Int) {
         correction?.cancel()
         scheduled?.cancel()
+        clockSynced = false
+        bestRtt = Long.MAX_VALUE
         mutable.value = mutable.value.copy(status = "Reconnecting…")
         if (disconnectedAt == 0L) disconnectedAt = SystemClock.elapsedRealtime()
         if (SystemClock.elapsedRealtime() - disconnectedAt > 40_000) {
@@ -189,17 +223,23 @@ object WestTogether {
         }
         reconnect?.cancel()
         reconnect = scope.launch {
-            delay(2000)
-            if (generation == attempt && session == s) connect(s, attempt, false)
+            delay(1500L + kotlin.random.Random.nextLong(1500L))
+            if (generation == attempt && session == s) connect(s, attempt)
         }
     }
-    private fun receive(frame: JSONObject, seed: Boolean) {
+    private fun receive(frame: JSONObject) {
         when (frame.optString("type")) {
             "pong" -> {
                 val now = SystemClock.elapsedRealtime()
                 val then = frame.optLong("clientMs")
                 val rtt = now - then
-                if (rtt in 0..bestRtt) { bestRtt = rtt; offset = frame.optLong("serverMs") - (now + then) / 2 }
+                if (rtt in 0..bestRtt && frame.has("serverMs")) {
+                    bestRtt = rtt
+                    offset = frame.optLong("serverMs") - (now + then) / 2
+                    val first = !clockSynced
+                    clockSynced = true
+                    if (first) reconcile(true)
+                }
             }
             "welcome" -> {
                 disconnectedAt = 0
@@ -208,9 +248,13 @@ object WestTogether {
                 updateQueue(p.getJSONObject("queue"))
                 playback = p.getJSONObject("playback")
                 mutable.value = mutable.value.copy(status = "Connected")
-                if (seed && playback?.optJSONObject("track") == null) {
+                if (pendingSeed && playback?.optJSONObject("track") == null) {
+                    pendingSeed = false
                     player?.let { publishTrack(it); publishQueue(it) }
-                } else reconcile(true)
+                } else {
+                    pendingSeed = false
+                    reconcile(true)
+                }
             }
             "state" -> {
                 val next = frame.getJSONObject("playback")
@@ -226,7 +270,18 @@ object WestTogether {
             }
             "members" -> updateMembers(frame)
             "bye" -> { leave(false); mutable.value = Room(status = "Session ended") }
-            "error" -> { reconcile(true) }
+            "error" -> {
+                val reason = frame.optString("error")
+                if (reason == "bad_token" || reason == "no_such_party") {
+                    leave(false)
+                    mutable.value = Room(status = "Room not found or expired. Check the invitation.")
+                } else {
+                    Log.w("WestTogether", "Party control rejected: " + reason)
+                    send(JSONObject().put("type", "sync"))
+                    send(JSONObject().put("type", "syncQueue"))
+                    reconcile(true)
+                }
+            }
         }
     }
     private fun updateMembers(obj: JSONObject) {
@@ -245,6 +300,7 @@ object WestTogether {
         val p = player ?: return
         val state = playback ?: return
         val track = state.optJSONObject("track") ?: return
+        if (!clockSynced || mutable.value.status != "Connected") return
         val id = track.optString("videoId")
         if (!id.matches(Regex("[A-Za-z0-9_-]{11}"))) return
         mutable.value = mutable.value.copy(track = track.optString("title"))
@@ -261,15 +317,27 @@ object WestTogether {
             val wanted = if (valid) items else listOf(track.toMediaItem())
             val seekIndex = if (valid) index else 0
             val same = (0 until p.mediaItemCount).map { p.getMediaItemAt(it).mediaId } == wanted.map { it.mediaId }
-            if (!same) { p.setMediaItems(wanted, seekIndex, position); p.prepare() }
-            else if (p.currentMediaItemIndex != seekIndex || abs(p.currentPosition - position) > (if (force) 150 else 1200)) p.seekTo(seekIndex, position)
+            val now = SystemClock.elapsedRealtime()
+            val drift = abs(p.currentPosition - position)
+            val mustSeek = p.currentMediaItemIndex != seekIndex ||
+                (force && drift > 350) ||
+                (p.playbackState == Player.STATE_READY && drift > 1200 && now - lastCorrectionAt > 3000)
+            if (!same || mustSeek || p.playWhenReady != playing) suppressUntil = now + 700
+            if (!same) {
+                p.setMediaItems(wanted, seekIndex, position)
+                p.prepare()
+                lastCorrectionAt = now
+            } else if (mustSeek) {
+                p.seekTo(seekIndex, position)
+                lastCorrectionAt = now
+            }
             scheduled?.cancel()
             if (playing && delayMs > 0) {
                 p.playWhenReady = false
                 scheduled = scope.launch {
                     delay(delayMs)
                     applying = true
-                    try { p.playWhenReady = true } finally { applying = false }
+                    try { suppressUntil = SystemClock.elapsedRealtime() + 700; p.playWhenReady = true } finally { applying = false }
                 }
             } else p.playWhenReady = playing
         } finally { applying = false }
@@ -310,6 +378,9 @@ object WestTogether {
         correction?.cancel(); reconnect?.cancel(); scheduled?.cancel()
         socket?.cancel(); socket = null
         playback = null
+        clockSynced = false
+        pendingSeed = false
+        suppressUntil = 0L
         mutable.value = Room()
         if (s != null) {
             player?.let { it.repeatMode = oldRepeat; it.shuffleModeEnabled = oldShuffle }
