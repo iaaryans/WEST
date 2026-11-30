@@ -27,6 +27,7 @@ import android.media.session.MediaSession
 import android.media.session.PlaybackState
 import android.net.Uri
 import android.os.Handler
+import android.os.PowerManager
 import android.text.format.DateUtils
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -183,6 +184,20 @@ class PlayerService : InvincibleService(), Player.Listener, PlaybackStatsListene
     private val binder = Binder()
 
     private var isNotificationStarted = false
+    private var partyWakeLock: PowerManager.WakeLock? = null
+
+    private fun updatePartyWakeLock(connected: Boolean) {
+        if (connected) {
+            if (partyWakeLock?.isHeld != true) {
+                val manager = getSystemService<PowerManager>() ?: return
+                partyWakeLock = manager.newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "WEST:Together")
+                    .apply { setReferenceCounted(false); acquire(120_000L) }
+            }
+        } else {
+            partyWakeLock?.let { if (it.isHeld) it.release() }
+            partyWakeLock = null
+        }
+    }
 
     override val notificationId: Int
         get() = NotificationId
@@ -293,16 +308,49 @@ class PlayerService : InvincibleService(), Player.Listener, PlaybackStatsListene
         }
 
         maybeResumePlaybackWhenDeviceConnected()
+        coroutineScope.launch(Dispatchers.Main) {
+            it.vfsfitvnm.vimusic.together.WestTogether.room.collectLatest { room ->
+                val inParty = room.code.isNotBlank()
+                if (destroyed) return@collectLatest
+                updatePartyWakeLock(inParty)
+                if (inParty) {
+                    val notice = notification()
+                    if (notice != null && !isNotificationStarted) {
+                        try {
+                            startForeground(NotificationId, notice)
+                            isNotificationStarted = true
+                            makeInvincible(false)
+                        } catch (_: IllegalStateException) {
+                            // Android can restrict foreground promotion when the
+                            // service was started from the background.
+                        }
+                    }
+                } else if (!player.shouldBePlaying && isNotificationStarted) {
+                    isNotificationStarted = false
+                    stopForeground(false)
+                }
+                // Renew only while a user-created party remains active.
+                if (inParty) {
+                    while (true) {
+                        kotlinx.coroutines.delay(60_000L)
+                        if (destroyed) break
+                        partyWakeLock?.let { if (it.isHeld) it.release() }
+                        updatePartyWakeLock(true)
+                    }
+                }
+            }
+        }
     }
 
     override fun onTaskRemoved(rootIntent: Intent?) {
-        if (!player.shouldBePlaying) {
+        if (!player.shouldBePlaying && !it.vfsfitvnm.vimusic.together.WestTogether.active) {
             broadCastPendingIntent<NotificationDismissReceiver>().send()
         }
         super.onTaskRemoved(rootIntent)
     }
 
     override fun onDestroy() {
+        updatePartyWakeLock(false)
         it.vfsfitvnm.vimusic.together.WestTogether.detach()
         maybeSavePlayerQueue()
         destroyed = true
@@ -751,14 +799,15 @@ class PlayerService : InvincibleService(), Player.Listener, PlaybackStatsListene
                 return
             }
 
-            if (player.shouldBePlaying && !isNotificationStarted) {
+            val keepPartyActive = it.vfsfitvnm.vimusic.together.WestTogether.active
+            if ((player.shouldBePlaying || keepPartyActive) && !isNotificationStarted) {
                 isNotificationStarted = true
                 startForegroundService(this@PlayerService, intent<PlayerService>())
                 startForeground(NotificationId, notification)
                 makeInvincible(false)
                 sendOpenEqualizerIntent()
             } else {
-                if (!player.shouldBePlaying) {
+                if (!player.shouldBePlaying && !keepPartyActive) {
                     isNotificationStarted = false
                     stopForeground(false)
                     makeInvincible(true)
@@ -809,7 +858,8 @@ class PlayerService : InvincibleService(), Player.Listener, PlaybackStatsListene
     }
 
     override fun notification(): Notification? {
-        if (player.currentMediaItem == null) return null
+        val inParty = it.vfsfitvnm.vimusic.together.WestTogether.active
+        if (player.currentMediaItem == null && !inParty) return null
 
         val playIntent = Action.play.pendingIntent
         val pauseIntent = Action.pause.pendingIntent
@@ -823,8 +873,8 @@ class PlayerService : InvincibleService(), Player.Listener, PlaybackStatsListene
         } else {
             Notification.Builder(applicationContext)
         }
-            .setContentTitle(mediaMetadata.title)
-            .setContentText(mediaMetadata.artist)
+            .setContentTitle(mediaMetadata.title ?: "WEST Together")
+            .setContentText(if (inParty) "Listening together" else mediaMetadata.artist)
             .setSubText(player.playerError?.message)
             .setLargeIcon(bitmapProvider.bitmap)
             .setAutoCancel(false)
@@ -832,7 +882,7 @@ class PlayerService : InvincibleService(), Player.Listener, PlaybackStatsListene
             .setShowWhen(false)
             .setSmallIcon(player.playerError?.let { R.drawable.alert_circle }
                 ?: R.drawable.app_icon)
-            .setOngoing(false)
+            .setOngoing(inParty)
             .setContentIntent(activityPendingIntent<MainActivity>(
                 flags = PendingIntent.FLAG_UPDATE_CURRENT
             ) {
@@ -1246,7 +1296,7 @@ class PlayerService : InvincibleService(), Player.Listener, PlaybackStatsListene
 
     class NotificationDismissReceiver : BroadcastReceiver() {
         override fun onReceive(context: Context, intent: Intent) {
-            context.stopService(context.intent<PlayerService>())
+            if (!it.vfsfitvnm.vimusic.together.WestTogether.active) context.stopService(context.intent<PlayerService>())
         }
     }
 
