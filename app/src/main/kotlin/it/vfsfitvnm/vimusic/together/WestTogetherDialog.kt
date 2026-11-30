@@ -9,6 +9,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicText
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.platform.LocalContext
@@ -23,11 +24,10 @@ fun WestTogetherDialog(inviteServer: String? = null, inviteCode: String? = null,
     val context = LocalContext.current
     val prefs = remember { context.getSharedPreferences("west_together", 0) }
     val room by WestTogether.room.collectAsState()
-    var server by remember { mutableStateOf(inviteServer ?: prefs.getString("server", "").orEmpty()
-        .ifBlank { WestTogether.DEFAULT_SERVER }) }
-    var showServerSettings by remember { mutableStateOf(inviteServer != null && inviteServer != WestTogether.DEFAULT_SERVER) }
-    var nickname by remember { mutableStateOf(prefs.getString("nickname", "").orEmpty()) }
-    var code by remember { mutableStateOf(inviteCode.orEmpty()) }
+    val server = WestTogether.DEFAULT_SERVER
+    var nickname by rememberSaveable { mutableStateOf(prefs.getString("nickname", "").orEmpty()) }
+    var code by rememberSaveable(inviteCode) { mutableStateOf(inviteCode.orEmpty()) }
+    val roomCode = parseRoomCode(code)
     val (palette, typography) = LocalAppearance.current
     DefaultDialog(onDismiss = onDismiss, modifier = Modifier.fillMaxWidth()) {
         Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -35,14 +35,15 @@ fun WestTogetherDialog(inviteServer: String? = null, inviteCode: String? = null,
             BasicText(if (room.status.isBlank()) "Listen in sync with your friends." else room.status,
                 style = typography.xs.color(palette.textSecondary))
             if (room.code.isBlank()) {
-                DialogTextButton(if (showServerSettings) "Hide server settings" else "Server settings",
-                    onClick = { showServerSettings = !showServerSettings })
-                if (showServerSettings) TogetherField("Server address (HTTPS)", server) { server = it }
                 TogetherField("Your nickname", nickname) { nickname = it }
-                DialogTextButton("Create session", enabled = !room.busy, primary = true,
+                DialogTextButton("Create session", enabled = !room.busy && nickname.isNotBlank(), primary = true,
                     onClick = { WestTogether.enter(context, server, nickname, null) })
-                TogetherField("Room code", code) { code = it.uppercase().take(6) }
-                DialogTextButton("Join session", enabled = !room.busy, onClick = { WestTogether.enter(context, server, nickname, code) })
+                TogetherField("Room code or invitation link", code) { code = it }
+                if (roomCode == null || nickname.isBlank()) BasicText(
+                    if (nickname.isBlank()) "Enter your nickname to continue." else "Enter the host’s six-character code or paste their invitation.",
+                    style = typography.xs.color(palette.textSecondary))
+                DialogTextButton("Join session", enabled = !room.busy && nickname.isNotBlank() && roomCode != null,
+                    onClick = { roomCode?.let { WestTogether.enter(context, server, nickname, it) } })
             } else {
                 BasicText("Room · ${room.code}", style = typography.m.color(palette.accent))
                 BasicText(room.track, style = typography.s.color(palette.text))
@@ -75,4 +76,16 @@ private fun TogetherField(label: String, value: String, onChange: (String) -> Un
     BasicTextField(value = value, onValueChange = onChange, singleLine = true,
         textStyle = typography.s.color(palette.text), cursorBrush = SolidColor(palette.accent),
         modifier = Modifier.fillMaxWidth().background(palette.background0, RoundedCornerShape(12.dp)).padding(12.dp))
+}
+
+private val roomInvite = Regex(
+    """(?:https://west-together\.onrender\.com/invite/|west://party/)([a-z0-9]{6})(?=[/?#\s]|$)""",
+    RegexOption.IGNORE_CASE
+)
+
+private fun parseRoomCode(input: String): String? {
+    val candidate = roomInvite.find(input)?.groupValues?.get(1) ?: input.trim()
+    return candidate.replace(Regex("""[\s-]+"""), "").uppercase(java.util.Locale.ROOT)
+        .replace('O', '0').replace('I', '1').replace('L', '1')
+        .takeIf { it.matches(Regex("[0-9A-Z]{6}")) }
 }
