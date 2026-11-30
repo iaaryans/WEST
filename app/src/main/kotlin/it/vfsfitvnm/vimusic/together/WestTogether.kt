@@ -7,6 +7,7 @@ import android.util.Log
 import androidx.media3.common.MediaItem
 import androidx.media3.common.MediaMetadata
 import androidx.media3.common.Player
+import androidx.media3.common.PlaybackParameters
 import kotlinx.coroutines.*
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -24,7 +25,27 @@ import kotlin.math.abs
 object WestTogether {
     const val DEFAULT_SERVER = "https://west-together.onrender.com"
     data class Room(val code: String = "", val status: String = "", val members: List<Pair<String, String>> = emptyList(),
-                    val host: Boolean = false, val hostOnly: Boolean = false, val track: String = "", val busy: Boolean = false)
+                    val host: Boolean = false, val hostOnly: Boolean = false, val track: String = "", val busy: Boolean = false,
+                    val capacity: Int = 5, val connectedMembers: Set<String> = emptySet(),
+                    val upcoming: List<QueueEntry> = emptyList(), val activity: List<String> = emptyList(),
+                    val latencyMs: Long? = null, val playing: Boolean = false,
+                    val autoplay: Boolean = false, val buffering: Boolean = false, val adjusting: Boolean = false)
+    data class QueueEntry(val index: Int, val id: String, val title: String, val artist: String)
+    data class Preview(val code: String, val host: String, val members: Int, val capacity: Int, val full: Boolean)
+    suspend fun preview(code: String): Preview = withContext(Dispatchers.IO) {
+        require(code.matches(Regex("[A-Z0-9]{6}"))) { "Enter a valid room code." }
+        http.newCall(Request.Builder().url("$DEFAULT_SERVER/api/parties/$code/preview").build()).execute().use { response ->
+            val data = runCatching { JSONObject(response.body?.string().orEmpty()) }.getOrNull()
+            if (!response.isSuccessful) error(when (response.code) {
+                404 -> "Party not found or expired."
+                429 -> "Too many attempts. Try again shortly."
+                else -> "Couldn't reach the party. Try again."
+            })
+            val obj = data ?: error("Couldn't read party details.")
+            Preview(obj.getString("code"), obj.optString("hostName"), obj.optInt("memberCount"),
+                obj.optInt("maxMembers", 5), obj.optBoolean("isFull"))
+        }
+    }
     private val mutable = MutableStateFlow(Room())
     val room = mutable.asStateFlow()
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
@@ -32,6 +53,86 @@ object WestTogether {
     private val http = OkHttpClient.Builder().connectTimeout(30, TimeUnit.SECONDS).readTimeout(75, TimeUnit.SECONDS)
         .pingInterval(15, TimeUnit.SECONDS).build()
     private var player: Player? = null
+    private var appContext: Context? = null
+    private var recommend: (suspend (String) -> List<MediaItem>)? = null
+    private var autoplayJob: Job? = null
+    private var autoplayAttemptAt = -60_000L
+    private var endHandledSeq = -1L
+    private var oldParameters = PlaybackParameters.DEFAULT
+    private var lastResumeStamp = 0L
+    private var wasBuffering = false
+    private var recoveryAttempt = false
+    private const val RESUME_MAX_AGE_MS = 120_000L
+
+    private fun saveResume() {
+        val s = session ?: return
+        val now = System.currentTimeMillis()
+        if (now - lastResumeStamp in 0L..5000L) return
+        lastResumeStamp = now
+        appContext?.getSharedPreferences("west_together", Context.MODE_PRIVATE)?.edit()
+            ?.putString("resumeCode", s.code)?.putLong("resumeAt", now)?.apply()
+    }
+
+    private fun clearResume() {
+        appContext?.getSharedPreferences("west_together", Context.MODE_PRIVATE)?.edit()
+            ?.remove("resumeCode")?.remove("resumeAt")?.apply()
+    }
+
+    // Rejoin through the authenticated device identity. Never persist room tokens.
+    // A removed/expired room is not recreated and no new room is started implicitly.
+    fun recover(context: Context) {
+        appContext = context.applicationContext
+        if (active || mutable.value.busy || recoveryAttempt) return
+        recoveryAttempt = true
+        val prefs = context.getSharedPreferences("west_together", Context.MODE_PRIVATE)
+        val code = prefs.getString("resumeCode", null) ?: return
+        val age = System.currentTimeMillis() - prefs.getLong("resumeAt", 0L)
+        val nickname = prefs.getString("nickname", "").orEmpty()
+        if (age !in 0L..RESUME_MAX_AGE_MS || !code.matches(Regex("[A-Z0-9]{6}")) || nickname.isBlank()) {
+            clearResume()
+            return
+        }
+        enter(context, DEFAULT_SERVER, nickname, code)
+    }
+
+    private fun speed(p: Player, value: Float) {
+        if (abs(p.playbackParameters.speed - value) > .004f || p.playbackParameters.pitch != 1f)
+            p.playbackParameters = PlaybackParameters(value, 1f)
+    }
+
+    private fun updateSyncUi(buffering: Boolean, adjusting: Boolean) {
+        if (mutable.value.buffering != buffering || mutable.value.adjusting != adjusting)
+            mutable.value = mutable.value.copy(buffering = buffering, adjusting = adjusting)
+    }
+
+    private fun maybeAutoplay() {
+        val s = session ?: return
+        val r = mutable.value
+        if (!r.host || !r.autoplay || r.status != "Connected" || !clockSynced ||
+            r.upcoming.size > 2 || autoplayJob?.isActive == true ||
+            SystemClock.elapsedRealtime() - autoplayAttemptAt < 20_000L) return
+        val id = playback?.optJSONObject("track")?.optString("videoId") ?: return
+        val provider = recommend ?: return
+        autoplayAttemptAt = SystemClock.elapsedRealtime()
+        autoplayJob = scope.launch {
+            try {
+                val candidates = provider(id)
+                if (session != s || !mutable.value.host || !mutable.value.autoplay ||
+                    mutable.value.status != "Connected" ||
+                    playback?.optJSONObject("track")?.optString("videoId") != id) return@launch
+                val existing = (0 until queue.length()).mapNotNull { queue.optJSONObject(it)?.optString("videoId") }.toSet() + id
+                val batch = candidates.filter { it.mediaId.matches(Regex("[A-Za-z0-9_-]{11}")) && it.mediaId !in existing }
+                    .distinctBy { it.mediaId }.take(8)
+                if (batch.isNotEmpty()) {
+                    val items = JSONArray()
+                    batch.forEach { items.put(it.track().put("fromAutoplay", true)) }
+                    sendControl("queueAdd", JSONObject().put("tracks", items))
+                }
+            } catch (cancel: CancellationException) { throw cancel }
+            catch (failure: Exception) { Log.w("WestTogether", "Party autoplay unavailable", failure) }
+        }
+    }
+
     private var socket: WebSocket? = null
     private var session: Session? = null
     private var generation = 0
@@ -40,6 +141,21 @@ object WestTogether {
     private var clockSynced = false
     private var pendingSeed = false
     private var lastCorrectionAt = 0L
+    private var publishJob: Job? = null
+    private var quietUntil = 0L
+    private var awaitPlayback = -1L
+    private var awaitQueue = -1L
+    private var driftStrikes = 0
+    private var lastAnchor = Long.MIN_VALUE
+    private var lastPosition = Long.MIN_VALUE
+    private var lastTrackId: String? = null
+    private var lastPlaying = false
+    private var remoteTransport: Boolean? = null
+    private var locallyPaused = false
+    private var focusLost = false
+    private var retryDelay = 1000L
+    private data class PersonalQueue(val items: List<MediaItem>, val index: Int, val position: Long, val playing: Boolean)
+    private var personalQueue: PersonalQueue? = null
     private var playback: JSONObject? = null
     private var queue = JSONArray()
     private var queueSeq = -1L
@@ -55,47 +171,137 @@ object WestTogether {
     private data class Session(val base: String, val code: String, val token: String, val member: String)
     val active get() = session != null
 
+    // Adapted from BitChord PartySync (GPL-3.0): debounce local intent and
+    // wait for authoritative sequence acknowledgements before reconciliation.
     private val listener = object : Player.Listener {
-        override fun onEvents(player: Player, events: Player.Events) {
-            if (!active || applying || !clockSynced || SystemClock.elapsedRealtime() < suppressUntil || mutable.value.status != "Connected") return
-            if (mutable.value.hostOnly && !mutable.value.host) {
-                if (events.containsAny(Player.EVENT_TIMELINE_CHANGED, Player.EVENT_POSITION_DISCONTINUITY, Player.EVENT_PLAY_WHEN_READY_CHANGED)) reconcile(true)
+        override fun onPlayWhenReadyChanged(playWhenReady: Boolean, reason: Int) {
+            if (!active || applying || mutable.value.status != "Connected") return
+            if (reason == Player.PLAY_WHEN_READY_CHANGE_REASON_AUDIO_FOCUS_LOSS) {
+                focusLost = true
+                scheduled?.cancel()
+                publishJob?.cancel()
+                clearPending()
                 return
             }
-            val item = player.currentMediaItem ?: return
-            val changedTrack = item.mediaId != playback?.optJSONObject("track")?.optString("videoId")
-            if (changedTrack && events.containsAny(Player.EVENT_MEDIA_ITEM_TRANSITION, Player.EVENT_TIMELINE_CHANGED)) {
-                publishTrack(player)
+            if (reason != Player.PLAY_WHEN_READY_CHANGE_REASON_USER_REQUEST) return
+            if (SystemClock.elapsedRealtime() < suppressUntil && remoteTransport == playWhenReady) return
+            if (focusLost) {
+                focusLost = false
+                reconcile(true)
+                return
             }
-            if (events.contains(Player.EVENT_TIMELINE_CHANGED) &&
-                (0 until player.mediaItemCount).map { player.getMediaItemAt(it).mediaId } !=
-                (0 until queue.length()).map { queue.getJSONObject(it).optString("videoId") }) publishQueue(player)
-            if (!changedTrack && events.contains(Player.EVENT_POSITION_DISCONTINUITY)) {
-                val state = playback
-                val expected = state?.optLong("positionMs", 0) ?: 0
-                val elapsed = if (state?.optBoolean("isPlaying") == true)
-                    (SystemClock.elapsedRealtime() + offset - state.optLong("anchorMs")).coerceAtLeast(0) else 0
-                if (abs(player.currentPosition - expected - elapsed) > 300)
-                    control("seek", JSONObject().put("positionMs", player.currentPosition))
+            if (mutable.value.hostOnly && !mutable.value.host) {
+                locallyPaused = !playWhenReady
+                if (playWhenReady) reconcile(true)
+                return
             }
-            if (!changedTrack && events.contains(Player.EVENT_PLAY_WHEN_READY_CHANGED) && player.playWhenReady != desiredPlay) {
-                control(if (player.playWhenReady) "play" else "pause", JSONObject().put("positionMs", player.currentPosition))
+            localIntent()
+        }
+
+        override fun onEvents(player: Player, events: Player.Events) {
+            if (!active || applying || focusLost || mutable.value.status != "Connected") return
+            if (SystemClock.elapsedRealtime() < suppressUntil) return
+            if (!events.containsAny(Player.EVENT_TIMELINE_CHANGED, Player.EVENT_MEDIA_ITEM_TRANSITION,
+                    Player.EVENT_POSITION_DISCONTINUITY)) return
+            if (mutable.value.hostOnly && !mutable.value.host) {
+                reconcile(true)
+                return
             }
+            localIntent()
         }
     }
 
-    fun attach(value: Player) {
+    private fun clearPending() {
+        quietUntil = 0L
+        awaitPlayback = -1L
+        awaitQueue = -1L
+    }
+
+    private fun localIntent() {
+        if (!active || mutable.value.status != "Connected" || focusLost) return
+        if (mutable.value.hostOnly && !mutable.value.host) return
+        scheduled?.cancel()
+        quietUntil = SystemClock.elapsedRealtime() + 4500L
+        awaitPlayback = Long.MAX_VALUE
+        awaitQueue = Long.MAX_VALUE
+        publishJob?.cancel()
+        publishJob = scope.launch {
+            delay(120L)
+            publishLocal()
+        }
+    }
+
+    private fun acknowledge() {
+        if ((playback?.optLong("seq", -1L) ?: -1L) >= awaitPlayback && queueSeq >= awaitQueue) clearPending()
+    }
+
+    private fun publishLocal() {
+        val p = player ?: run { clearPending(); return }
+        val item = p.currentMediaItem ?: run { clearPending(); return }
+        if (!item.mediaId.matches(Regex("[A-Za-z0-9_-]{11}"))) { clearPending(); return }
+        if (mutable.value.status != "Connected" || focusLost || (mutable.value.hostOnly && !mutable.value.host)) {
+            clearPending()
+            return
+        }
+        val state = playback ?: run { clearPending(); return }
+        val basePlayback = state.optLong("seq", 0L)
+        val baseQueue = queueSeq.coerceAtLeast(0L)
+        var playbackControls = 0
+        var queueControls = 0
+        val current = p.currentMediaItemIndex.coerceAtLeast(0)
+        val start = (current - 10).coerceAtLeast(0)
+        val localItems = (start until minOf(p.mediaItemCount, current + 26)).map { p.getMediaItemAt(it) }
+            .filter { it.mediaId.matches(Regex("[A-Za-z0-9_-]{11}")) }
+        val localIds = localItems.map { it.mediaId }
+        val currentIndex = (start until current).count { p.getMediaItemAt(it).mediaId.matches(Regex("[A-Za-z0-9_-]{11}")) }
+        val remoteIds = (0 until queue.length()).mapNotNull { queue.optJSONObject(it)?.optString("videoId") }
+        if (localIds != remoteIds && currentIndex in localItems.indices) {
+            val items = JSONArray()
+            localItems.forEach { items.put(it.track()) }
+            if (sendControl("setQueue", JSONObject().put("queue", items).put("queueIndex", currentIndex))) queueControls++
+        }
+        val position = p.currentPosition.coerceAtLeast(0L)
+        val playing = p.playWhenReady
+        when {
+            state.optJSONObject("track")?.optString("videoId") != item.mediaId -> {
+                val track = item.track().apply { if (p.duration > 0) put("durationMs", p.duration) }
+                val fields = JSONObject().put("track", track).put("positionMs", position)
+                    .put("isPlaying", playing).put("queueIndex", currentIndex)
+                if (sendControl("setTrack", fields)) playbackControls++
+            }
+            state.optBoolean("isPlaying") != playing -> {
+                if (sendControl(if (playing) "play" else "pause", JSONObject().put("positionMs", position))) playbackControls++
+            }
+            clockSynced && abs(position - targetPosition(state)) > 650L -> {
+                if (sendControl("seek", JSONObject().put("positionMs", position))) playbackControls++
+            }
+        }
+        awaitPlayback = basePlayback + playbackControls
+        awaitQueue = baseQueue + queueControls
+        if (playbackControls == 0 && queueControls == 0) clearPending() else acknowledge()
+    }
+
+    private fun targetPosition(state: JSONObject): Long =
+        (state.optLong("positionMs") + if (state.optBoolean("isPlaying"))
+            (SystemClock.elapsedRealtime() + offset - state.optLong("anchorMs")).coerceAtLeast(0L) else 0L).coerceAtLeast(0L)
+
+    fun attach(value: Player, suggestions: suspend (String) -> List<MediaItem>) {
+        recommend = suggestions
+        recoveryAttempt = false
         player?.removeListener(listener)
         player = value
         value.addListener(listener)
     }
     fun detach() {
-        leave()
+        saveResume()
+        leave(notify = false, keepResume = true)
         player?.removeListener(listener)
         player = null
+        recommend = null
     }
-    fun enter(context: Context, address: String, nickname: String, code: String?) {
+    fun enter(context: Context, address: String, nickname: String, code: String?, capacity: Int = 5) {
         if (active || mutable.value.busy) return
+        appContext = context.applicationContext
         val base = address.trim().trimEnd('/')
         val url = base.toHttpUrlOrNull()
         if (url == null || !url.isHttps || url.username.isNotEmpty() || url.password.isNotEmpty() ||
@@ -118,7 +324,18 @@ object WestTogether {
                 withTimeoutOrNull(10_000L) { while (player == null && attempt == generation) delay(100) }
                 if (attempt != generation) return@launch
                 if (player == null) error("Player is starting. Try again.")
+                // Warm the free instance with a safe GET rather than retrying
+                // a room-creation POST that might already have succeeded.
+                mutable.value = mutable.value.copy(status = "Getting Together ready…")
+                withContext(Dispatchers.IO) {
+                    http.newCall(Request.Builder().url(base + "/healthz").build()).execute().use {
+                        if (!it.isSuccessful) error("Server is waking up. Try again shortly.")
+                    }
+                }
+                if (attempt != generation) return@launch
+                mutable.value = mutable.value.copy(status = "Connecting…")
                 val body = JSONObject().put("userId", id).put("deviceId", id).put("displayName", nickname.trim().take(40))
+                if (normalized == null) body.put("maxMembers", capacity.coerceIn(2, 10))
                 val endpoint = if (normalized == null) "/api/parties" else "/api/parties/$normalized/join"
                 val request = Request.Builder().url(base + endpoint).post(body.toString().toRequestBody("application/json".toMediaType())).build()
                 val result = withContext(Dispatchers.IO) {
@@ -136,20 +353,38 @@ object WestTogether {
                 if (attempt != generation) return@launch
                 val s = Session(base, result.getString("code"), result.getString("token"), result.getJSONObject("you").getString("memberId"))
                 session = s
+                lastResumeStamp = 0L
+                saveResume()
                 playback = null
                 queue = JSONArray()
                 queueSeq = -1L
                 bestRtt = Long.MAX_VALUE
                 clockSynced = false
                 pendingSeed = normalized == null
+                clearPending()
+                driftStrikes = 0
+                lastAnchor = Long.MIN_VALUE
+                lastPosition = Long.MIN_VALUE
+                lastTrackId = null
+                remoteTransport = null
+                focusLost = false
+                locallyPaused = false
+                retryDelay = 1000L
                 suppressUntil = 0L
                 lastCorrectionAt = 0L
+                wasBuffering = false
+                autoplayAttemptAt = -60_000L
+                endHandledSeq = -1L
                 disconnectedAt = 0
                 offset = (result.optJSONObject("party")?.optLong("serverMs", System.currentTimeMillis())
                     ?: System.currentTimeMillis()) - SystemClock.elapsedRealtime()
                 player?.let {
+                    personalQueue = PersonalQueue((0 until it.mediaItemCount).map { index -> it.getMediaItemAt(index) },
+                        it.currentMediaItemIndex, it.currentPosition, it.playWhenReady)
                     oldRepeat = it.repeatMode
                     oldShuffle = it.shuffleModeEnabled
+                    oldParameters = it.playbackParameters
+                    speed(it, 1f)
                     it.repeatMode = Player.REPEAT_MODE_OFF
                     it.shuffleModeEnabled = false
                 }
@@ -162,7 +397,10 @@ object WestTogether {
                 connect(s, attempt)
             } catch (e: CancellationException) { throw e }
             catch (e: Exception) {
-                if (attempt == generation) mutable.value = Room(status = e.message ?: "Connection failed")
+                if (attempt == generation) {
+                    if (session != null) leave(false) else clearResume()
+                    mutable.value = Room(status = e.message ?: "Connection failed")
+                }
             }
         }
     }
@@ -180,9 +418,17 @@ object WestTogether {
                             send(JSONObject().put("type", "ping").put("clientMs", SystemClock.elapsedRealtime()))
                             delay(300)
                         }
+                        var lastPing = SystemClock.elapsedRealtime()
                         while (isActive) {
-                            delay(3000)
-                            send(JSONObject().put("type", "ping").put("clientMs", SystemClock.elapsedRealtime()))
+                            delay(700L)
+                            val now = SystemClock.elapsedRealtime()
+                            if (now - lastPing >= 5000L) {
+                                send(JSONObject().put("type", "ping").put("clientMs", now))
+                                player?.let { p -> send(JSONObject().put("type", "report")
+                                    .put("positionMs", p.currentPosition).put("isPlaying", p.isPlaying)) }
+                                lastPing = now
+                                saveResume()
+                            }
                             reconcile(false)
                         }
                     }
@@ -213,17 +459,19 @@ object WestTogether {
         correction?.cancel()
         scheduled?.cancel()
         clockSynced = false
+        publishJob?.cancel()
+        autoplayJob?.cancel()
+        player?.let { speed(it, 1f) }
+        updateSyncUi(false, false)
+        clearPending()
         bestRtt = Long.MAX_VALUE
         mutable.value = mutable.value.copy(status = "Reconnecting…")
         if (disconnectedAt == 0L) disconnectedAt = SystemClock.elapsedRealtime()
-        if (SystemClock.elapsedRealtime() - disconnectedAt > 40_000) {
-            leave()
-            mutable.value = Room(status = "Connection lost. Join the session again.")
-            return
-        }
+        
         reconnect?.cancel()
         reconnect = scope.launch {
-            delay(1500L + kotlin.random.Random.nextLong(1500L))
+            delay(retryDelay / 2 + kotlin.random.Random.nextLong(retryDelay + 1))
+            retryDelay = (retryDelay * 2).coerceAtMost(30_000L)
             if (generation == attempt && session == s) connect(s, attempt)
         }
     }
@@ -238,37 +486,50 @@ object WestTogether {
                     offset = frame.optLong("serverMs") - (now + then) / 2
                     val first = !clockSynced
                     clockSynced = true
+                    mutable.value = mutable.value.copy(latencyMs = rtt)
                     if (first) reconcile(true)
                 }
             }
             "welcome" -> {
                 disconnectedAt = 0
+                retryDelay = 1000L
+                clearPending()
                 val p = frame.getJSONObject("party")
                 updateMembers(p)
                 updateQueue(p.getJSONObject("queue"))
                 playback = p.getJSONObject("playback")
+                refreshPartyPlayback()
                 mutable.value = mutable.value.copy(status = "Connected")
-                if (pendingSeed && playback?.optJSONObject("track") == null) {
-                    pendingSeed = false
-                    player?.let { publishTrack(it); publishQueue(it) }
-                } else {
-                    pendingSeed = false
-                    reconcile(true)
-                }
+                pendingSeed = false
+                reconcile(true)
             }
             "state" -> {
                 val next = frame.getJSONObject("playback")
                 val previous = playback?.optLong("seq", -1) ?: -1
                 if (next.optLong("seq") < previous) return
                 playback = next
+                refreshPartyPlayback()
+                acknowledge()
                 if (next.optLong("queueSeq") != queueSeq) send(JSONObject().put("type", "syncQueue"))
                 reconcile(next.optLong("seq") > previous)
             }
             "queue" -> {
                 updateQueue(frame.getJSONObject("queue"))
+                refreshPartyPlayback()
+                acknowledge()
                 if (playback?.optLong("queueSeq") == queueSeq) reconcile(true)
             }
-            "members" -> updateMembers(frame)
+            "members" -> {
+                updateMembers(frame)
+                if (!mutable.value.hostOnly || mutable.value.host) locallyPaused = false
+                reconcile(true)
+            }
+            "activity" -> {
+                val detail = frame.optString("detail").take(160)
+                val by = frame.optString("by").take(40)
+                if (detail.isNotBlank()) mutable.value = mutable.value.copy(
+                    activity = (listOf(if (by.isBlank()) detail else "$by · $detail") + mutable.value.activity).take(30))
+            }
             "bye" -> { leave(false); mutable.value = Room(status = "Session ended") }
             "error" -> {
                 val reason = frame.optString("error")
@@ -277,6 +538,7 @@ object WestTogether {
                     mutable.value = Room(status = "Room not found or expired. Check the invitation.")
                 } else {
                     Log.w("WestTogether", "Party control rejected: " + reason)
+                    clearPending()
                     send(JSONObject().put("type", "sync"))
                     send(JSONObject().put("type", "syncQueue"))
                     reconcile(true)
@@ -290,56 +552,127 @@ object WestTogether {
         mutable.value = mutable.value.copy(members = list.map { it.getString("memberId") to
                 (it.optString("displayName") + if (it.optBoolean("isHost")) " · Host" else "") },
             host = list.any { it.optString("memberId") == session?.member && it.optBoolean("isHost") },
-            hostOnly = obj.optBoolean("hostOnlyControl"))
+            hostOnly = obj.optBoolean("hostOnlyControl", mutable.value.hostOnly),
+            capacity = obj.optInt("maxMembers", mutable.value.capacity),
+            connectedMembers = list.filter { it.optBoolean("connected") }.map { it.optString("memberId") }.toSet())
     }
     private fun updateQueue(obj: JSONObject) {
         val seq = obj.optLong("seq")
         if (seq >= queueSeq) { queueSeq = seq; queue = obj.optJSONArray("items") ?: JSONArray() }
     }
+    private fun refreshPartyPlayback() {
+        val state = playback ?: return
+        val current = state.optInt("queueIndex", -1)
+        val upcoming = if (state.optLong("queueSeq") == queueSeq) (0 until queue.length()).mapNotNull { index ->
+            val item = queue.optJSONObject(index) ?: return@mapNotNull null
+            if (index <= current) null else QueueEntry(index, item.optString("videoId"), item.optString("title"), item.optString("artist"))
+        } else emptyList()
+        mutable.value = mutable.value.copy(track = state.optJSONObject("track")?.optString("title").orEmpty(),
+            playing = state.optBoolean("isPlaying"), upcoming = upcoming,
+            autoplay = state.optBoolean("autoplayEnabled"))
+    }
+
     private fun reconcile(force: Boolean) {
         val p = player ?: return
         val state = playback ?: return
-        val track = state.optJSONObject("track") ?: return
-        if (!clockSynced || mutable.value.status != "Connected") return
+        if (mutable.value.status != "Connected" || focusLost || SystemClock.elapsedRealtime() < quietUntil) {
+            speed(p, 1f)
+            return
+        }
+        if (p.playbackSuppressionReason != Player.PLAYBACK_SUPPRESSION_REASON_NONE) {
+            speed(p, 1f)
+            return
+        }
+        val track = state.optJSONObject("track")
+        if (track == null) {
+            if (mutable.value.host && clockSynced && p.currentMediaItem?.mediaId?.matches(Regex("[A-Za-z0-9_-]{11}")) == true) {
+                quietUntil = SystemClock.elapsedRealtime() + 4500L
+                publishLocal()
+            }
+            return
+        }
         val id = track.optString("videoId")
         if (!id.matches(Regex("[A-Za-z0-9_-]{11}"))) return
         mutable.value = mutable.value.copy(track = track.optString("title"))
-        val playing = state.optBoolean("isPlaying")
+        val playing = state.optBoolean("isPlaying") && !locallyPaused
+        val position = if (clockSynced) targetPosition(state) else state.optLong("positionMs").coerceAtLeast(0L)
         val delayMs = state.optLong("anchorMs") - (SystemClock.elapsedRealtime() + offset)
-        val position = state.optLong("positionMs") + if (playing) (-delayMs).coerceAtLeast(0) else 0
-        desiredPlay = playing
+        val items = (0 until queue.length()).mapNotNull { queue.optJSONObject(it) }
+            .filter { it.optString("videoId").matches(Regex("[A-Za-z0-9_-]{11}")) }.map { it.toMediaItem() }
+        val index = state.optInt("queueIndex", -1)
+        val valid = state.optLong("queueSeq") == queueSeq && index in items.indices && items[index].mediaId == id
+        if (!valid && p.currentMediaItem?.mediaId == id && state.optLong("queueSeq") != queueSeq) return
+        val wanted = if (valid) items else listOf(track.toMediaItem())
+        val seekIndex = if (valid) index else 0
+        val same = (0 until p.mediaItemCount).map { p.getMediaItemAt(it).mediaId } == wanted.map { it.mediaId }
+        val now = SystemClock.elapsedRealtime()
+        val anchorChanged = lastAnchor != state.optLong("anchorMs") || lastPosition != state.optLong("positionMs") ||
+            lastTrackId != id || lastPlaying != state.optBoolean("isPlaying")
+        val buffering = p.playbackState == Player.STATE_BUFFERING
+        val resumed = wasBuffering && p.playbackState == Player.STATE_READY
+        wasBuffering = buffering
+        val signedDrift = position - p.currentPosition
+        val drift = abs(signedDrift)
+        if (p.currentMediaItem?.mediaId == id && p.playbackState == Player.STATE_ENDED && playing) {
+            speed(p, 1f)
+            updateSyncUi(false, false)
+            if (mutable.value.host && clockSynced) {
+                val seq = state.optLong("seq")
+                if (mutable.value.upcoming.isNotEmpty()) {
+                    if (endHandledSeq != seq) { endHandledSeq = seq; control("next") }
+                } else if (mutable.value.autoplay) {
+                    maybeAutoplay()
+                } else if (endHandledSeq != seq) {
+                    endHandledSeq = seq
+                    control("pause", JSONObject().put("positionMs", p.currentPosition))
+                }
+            }
+            return
+        }
+        if (drift <= 1200L || p.playbackState != Player.STATE_READY) driftStrikes = 0
+        else if (now - lastCorrectionAt >= 6000L) driftStrikes++
+        val seek = p.currentMediaItemIndex != seekIndex ||
+            (clockSynced && !locallyPaused && p.playbackState == Player.STATE_READY &&
+                ((anchorChanged && drift > 800L) || (resumed && drift > 1500L) || driftStrikes >= 2))
         applying = true
         try {
-            val items = (0 until queue.length()).map { queue.getJSONObject(it) }
-                .filter { it.optString("videoId").matches(Regex("[A-Za-z0-9_-]{11}")) }.map { it.toMediaItem() }
-            val index = state.optInt("queueIndex", -1)
-            val valid = state.optLong("queueSeq") == queueSeq && index in items.indices && items[index].mediaId == id
-            val wanted = if (valid) items else listOf(track.toMediaItem())
-            val seekIndex = if (valid) index else 0
-            val same = (0 until p.mediaItemCount).map { p.getMediaItemAt(it).mediaId } == wanted.map { it.mediaId }
-            val now = SystemClock.elapsedRealtime()
-            val drift = abs(p.currentPosition - position)
-            val mustSeek = p.currentMediaItemIndex != seekIndex ||
-                (force && drift > 350) ||
-                (p.playbackState == Player.STATE_READY && drift > 1200 && now - lastCorrectionAt > 3000)
-            if (!same || mustSeek || p.playWhenReady != playing) suppressUntil = now + 700
-            if (!same) {
-                p.setMediaItems(wanted, seekIndex, position)
-                p.prepare()
+            if (!same || seek) {
+                speed(p, 1f)
+                suppressUntil = now + 450L
+                if (!same) {
+                    p.setMediaItems(wanted, seekIndex, position)
+                    p.prepare()
+                } else p.seekTo(seekIndex, position)
                 lastCorrectionAt = now
-            } else if (mustSeek) {
-                p.seekTo(seekIndex, position)
-                lastCorrectionAt = now
+                driftStrikes = 0
             }
-            scheduled?.cancel()
+            if (!clockSynced && playing) { updateSyncUi(buffering, true); return }
+            val shouldPlayNow = playing && delayMs <= 0
+            remoteTransport = shouldPlayNow
+            if (p.playWhenReady != shouldPlayNow) {
+                suppressUntil = now + 450L
+                if (shouldPlayNow && p.playbackState == Player.STATE_IDLE) p.prepare()
+                p.playWhenReady = shouldPlayNow
+            }
             if (playing && delayMs > 0) {
-                p.playWhenReady = false
-                scheduled = scope.launch {
-                    delay(delayMs)
-                    applying = true
-                    try { suppressUntil = SystemClock.elapsedRealtime() + 700; p.playWhenReady = true } finally { applying = false }
+                if (scheduled?.isActive != true || anchorChanged) {
+                    scheduled?.cancel()
+                    scheduled = scope.launch {
+                        delay(delayMs)
+                        scheduled = null
+                        reconcile(true)
+                    }
                 }
-            } else p.playWhenReady = playing
+            } else { scheduled?.cancel(); scheduled = null }
+            val adjust = same && !seek && !buffering && clockSynced && shouldPlayNow &&
+                p.playbackState == Player.STATE_READY && drift in 180L..1800L
+            speed(p, if (adjust) (1f + signedDrift.toFloat() / 20_000f).coerceIn(.97f, 1.03f) else 1f)
+            updateSyncUi(buffering, adjust || seek)
+            maybeAutoplay()
+            lastAnchor = state.optLong("anchorMs")
+            lastPosition = state.optLong("positionMs")
+            lastTrackId = id
+            lastPlaying = state.optBoolean("isPlaying")
         } finally { applying = false }
     }
     private fun JSONObject.toMediaItem(): MediaItem {
@@ -351,31 +684,28 @@ object WestTogether {
     private fun MediaItem.track() = JSONObject().put("videoId", mediaId)
         .put("title", mediaMetadata.title?.toString().orEmpty()).put("artist", mediaMetadata.artist?.toString().orEmpty())
         .put("thumbnailUrl", mediaMetadata.artworkUri?.toString())
-    private fun publishTrack(p: Player) {
-        val item = p.currentMediaItem ?: return
-        if (!item.mediaId.matches(Regex("[A-Za-z0-9_-]{11}"))) return
-        control("setTrack", JSONObject().put("track", item.track().apply {
-            if (p.duration > 0) put("durationMs", p.duration)
-        }).put("positionMs", p.currentPosition).put("isPlaying", p.playWhenReady))
-    }
-    private fun publishQueue(p: Player) {
-        val start = p.currentMediaItemIndex.coerceAtLeast(0)
-        val items = JSONArray()
-        for (i in start until minOf(p.mediaItemCount, start + 26)) {
-            val item = p.getMediaItemAt(i)
-            if (item.mediaId.matches(Regex("[A-Za-z0-9_-]{11}"))) items.put(item.track())
-        }
-        if (items.length() > 0) control("setQueue", JSONObject().put("queue", items).put("queueIndex", 0))
-    }
-    private fun send(value: JSONObject) { socket?.send(value.toString()) }
-    fun control(action: String, fields: JSONObject = JSONObject()) {
+    private fun send(value: JSONObject): Boolean = socket?.send(value.toString()) == true
+    private fun sendControl(action: String, fields: JSONObject): Boolean =
         send(fields.put("type", "control").put("action", action))
+    fun control(action: String, fields: JSONObject = JSONObject()) {
+        if (mutable.value.status != "Connected") return
+        if (action in listOf("next", "previous", "seek", "play", "pause", "queueMove", "queueRemove", "queueClear")) {
+            if (mutable.value.hostOnly && !mutable.value.host) return
+            publishJob?.cancel()
+            quietUntil = SystemClock.elapsedRealtime() + 4500L
+            val queueAction = action in listOf("queueMove", "queueRemove", "queueClear")
+            awaitPlayback = (playback?.optLong("seq", 0L) ?: 0L) + if (queueAction) 0L else 1L
+            awaitQueue = if (queueAction) queueSeq + 1L else queueSeq
+            if (!sendControl(action, fields)) clearPending()
+        } else sendControl(action, fields)
     }
-    fun leave(notify: Boolean = true) {
+    fun leave(notify: Boolean = true, keepResume: Boolean = false) {
+        if (!keepResume) clearResume()
         ++generation
         val s = session
         session = null
-        correction?.cancel(); reconnect?.cancel(); scheduled?.cancel()
+        correction?.cancel(); reconnect?.cancel(); scheduled?.cancel(); publishJob?.cancel(); autoplayJob?.cancel()
+        clearPending()
         socket?.cancel(); socket = null
         playback = null
         clockSynced = false
@@ -383,7 +713,21 @@ object WestTogether {
         suppressUntil = 0L
         mutable.value = Room()
         if (s != null) {
-            player?.let { it.repeatMode = oldRepeat; it.shuffleModeEnabled = oldShuffle }
+            player?.let { p ->
+                p.repeatMode = oldRepeat
+                p.shuffleModeEnabled = oldShuffle
+                p.playbackParameters = oldParameters
+                personalQueue?.let { saved ->
+                    if (saved.items.isNotEmpty()) {
+                        p.setMediaItems(saved.items, saved.index.coerceIn(saved.items.indices), saved.position.coerceAtLeast(0L))
+                        p.prepare()
+                        p.playWhenReady = saved.playing
+                    } else { p.pause(); p.clearMediaItems() }
+                }
+            }
+            personalQueue = null
+            locallyPaused = false
+            focusLost = false
             if (notify) scope.launch(Dispatchers.IO) {
                 runCatching {
                     http.newCall(Request.Builder().url(s.base + "/api/parties/" + s.code + "/leave")

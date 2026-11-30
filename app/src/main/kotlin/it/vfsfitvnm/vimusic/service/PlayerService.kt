@@ -259,7 +259,9 @@ class PlayerService : InvincibleService(), Player.Listener, PlaybackStatsListene
 
         player.skipSilenceEnabled = preferences.getBoolean(skipSilenceKey, false)
         player.addListener(this)
-        it.vfsfitvnm.vimusic.together.WestTogether.attach(player)
+        it.vfsfitvnm.vimusic.together.WestTogether.attach(player) { id ->
+            rankedRadioMedia(YouTubeRadio(id, null, null, null).process())
+        }
         player.addAnalyticsListener(PlaybackStatsListener(false, this))
 
         // Listening statistics: an isolated Player.Listener that records
@@ -529,7 +531,7 @@ class PlayerService : InvincibleService(), Player.Listener, PlaybackStatsListene
     }
 
     private fun maybeSavePlayerQueue() {
-        if (!isPersistentQueueEnabled || !queueReady || destroyed) return
+        if (!isPersistentQueueEnabled || !queueReady || destroyed || it.vfsfitvnm.vimusic.together.WestTogether.active) return
 
         val mediaItems = player.currentTimeline.mediaItems
         val mediaItemIndex = player.currentMediaItemIndex
@@ -549,7 +551,11 @@ class PlayerService : InvincibleService(), Player.Listener, PlaybackStatsListene
     }
 
     private fun maybeRestorePlayerQueue() {
-        if (!isPersistentQueueEnabled) { queueReady = true; return }
+        if (!isPersistentQueueEnabled) {
+            queueReady = true
+            it.vfsfitvnm.vimusic.together.WestTogether.recover(this)
+            return
+        }
 
         query {
             val queuedSong = Database.queue()
@@ -561,6 +567,9 @@ class PlayerService : InvincibleService(), Player.Listener, PlaybackStatsListene
             runBlocking(Dispatchers.Main) {
                 if (destroyed) return@runBlocking
                 queueReady = true
+                coroutineScope.launch(Dispatchers.Main) {
+                    it.vfsfitvnm.vimusic.together.WestTogether.recover(this@PlayerService)
+                }
                 if (player.mediaItemCount != 0) {
                     maybeSavePlayerQueue()
                     return@runBlocking

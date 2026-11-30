@@ -67,6 +67,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.text.BasicText
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.neverEqualPolicy
 import androidx.compose.runtime.remember
@@ -151,6 +152,9 @@ fun Player(
     }
 
     val player = binder.player
+    val togetherRoom by it.vfsfitvnm.vimusic.together.WestTogether.room.collectAsState()
+    var showTogether by rememberSaveable { mutableStateOf(false) }
+    if (showTogether) it.vfsfitvnm.vimusic.together.WestTogetherDialog { showTogether = false }
     val reduce = LocalReducedMotion.current
     var undo by remember(player) { mutableStateOf<QueueSnapshot?>(null) }
     val previous = undo
@@ -303,8 +307,14 @@ fun Player(
                             overflow = TextOverflow.Ellipsis
                         )
                         BasicText(
-                            text = metadata.third,
+                            text = if (togetherRoom.code.isNotBlank()) "Together · ${togetherRoom.members.size} · " + when {
+                                togetherRoom.status != "Connected" -> "Reconnecting"
+                                togetherRoom.buffering -> "Buffering"
+                                togetherRoom.adjusting -> "Syncing"
+                                else -> "Connected"
+                            } else metadata.third,
                             style = typography.xs.semiBold.secondary,
+                            modifier = if (togetherRoom.code.isNotBlank()) Modifier.clickable { showTogether = true } else Modifier,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis
                         )
@@ -387,8 +397,6 @@ fun Player(
             mutableStateOf(false)
         }
         var isImmersiveOpen by rememberSaveable { mutableStateOf(false) }
-        var showTogether by rememberSaveable { mutableStateOf(false) }
-        if (showTogether) it.vfsfitvnm.vimusic.together.WestTogetherDialog { showTogether = false }
         if (isImmersiveOpen) {
             val positionAndDuration = positionAndDurationState.value
             ImmersivePlayerDialog(

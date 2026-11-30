@@ -24,6 +24,10 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalClipboardManager
+import androidx.compose.ui.text.AnnotatedString
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.CancellationException
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
@@ -41,16 +45,23 @@ import it.vfsfitvnm.vimusic.utils.color
 @Composable
 fun WestTogetherDialog(inviteServer: String? = null, inviteCode: String? = null, onDismiss: () -> Unit) {
     val context = LocalContext.current
+    val clipboard = LocalClipboardManager.current
+    val scope = rememberCoroutineScope()
     val prefs = remember { context.getSharedPreferences("west_together", 0) }
     val room by WestTogether.room.collectAsState()
     val server = WestTogether.DEFAULT_SERVER
     var nickname by rememberSaveable { mutableStateOf(prefs.getString("nickname", "").orEmpty()) }
     var code by rememberSaveable(inviteCode) { mutableStateOf(inviteCode.orEmpty()) }
     var mode by rememberSaveable(inviteCode) { mutableStateOf(if (inviteCode.isNullOrBlank()) "landing" else "join") }
+    var capacity by rememberSaveable { mutableStateOf(5) }
+    var preview by remember { mutableStateOf<WestTogether.Preview?>(null) }
+    var previewBusy by remember { mutableStateOf(false) }
+    var previewError by remember { mutableStateOf("") }
     val roomCode = parseRoomCode(code)
+    LaunchedEffect(roomCode) { preview = null; previewError = "" }
     val (palette, typography) = LocalAppearance.current
     val back: () -> Unit = {
-        if (room.code.isBlank() && mode != "landing" && !room.busy) mode = "landing"
+        if (room.code.isBlank() && mode != "landing" && !room.busy && !previewBusy) { mode = "landing"; preview = null }
         else onDismiss()
     }
     LaunchedEffect(room.code) { if (room.code.isNotBlank()) mode = "landing" }
@@ -96,19 +107,52 @@ fun WestTogetherDialog(inviteServer: String? = null, inviteCode: String? = null,
                         Spacer(Modifier.height(12.dp))
                         TogetherAction("Join existing", enabled = !room.busy) { mode = "join" }
                     } else {
-                        TogetherField("Your nickname", nickname, !room.busy) { nickname = it.take(40) }
+                        TogetherField("Your nickname", nickname, !room.busy && !previewBusy) { nickname = it.take(40) }
+                        if (mode == "create") {
+                            Spacer(Modifier.height(16.dp))
+                            TogetherCapacity(capacity, 2, !room.busy) { capacity = it }
+                        }
                         if (mode == "join") {
                             Spacer(Modifier.height(16.dp))
-                            TogetherField("Room code or invitation link", code, !room.busy) { code = it }
+                            TogetherField("Room code or invitation link", code, !room.busy && !previewBusy) { code = it }
+                            Spacer(Modifier.height(8.dp))
+                            TogetherAction("Paste invitation", enabled = !room.busy && !previewBusy) { clipboard.getText()?.text?.let { code = it } }
                             if (code.isNotBlank() && roomCode == null) {
                                 BasicText("Enter a valid six-character room code or invitation.",
                                     Modifier.fillMaxWidth().padding(top = 8.dp), style = typography.xs.color(palette.textSecondary))
                             }
                         }
                         Spacer(Modifier.height(24.dp))
-                        TogetherAction(if (room.busy) "Connecting…" else if (mode == "join") "Join a party" else "Create a party",
-                            enabled = !room.busy && nickname.isNotBlank() && (mode != "join" || roomCode != null), primary = true) {
-                            WestTogether.enter(context, server, nickname.trim(), if (mode == "join") roomCode else null)
+                        val found = preview
+                        if (mode == "join" && found != null && found.code == roomCode) {
+                            TogetherCard {
+                                BasicText("Join ${found.host.ifBlank { "this host" }}'s party", style = typography.m.color(palette.text))
+                                BasicText("${found.members}/${found.capacity} listeners", style = typography.s.color(palette.textSecondary))
+                                if (found.full) BasicText("This party is full.", style = typography.xs.color(palette.red))
+                            }
+                            Spacer(Modifier.height(12.dp))
+                        }
+                        if (previewError.isNotBlank()) BasicText(previewError, Modifier.padding(bottom = 12.dp),
+                            style = typography.xs.color(palette.red))
+                        TogetherAction(when {
+                            room.busy -> "Connecting…"
+                            previewBusy -> "Finding party…"
+                            mode == "join" && found == null -> "Find party"
+                            mode == "join" -> "Join a party"
+                            else -> "Create a party"
+                        }, enabled = !room.busy && !previewBusy && nickname.isNotBlank() &&
+                            (mode != "join" || (roomCode != null && found?.full != true)), primary = true) {
+                            if (mode == "join" && found == null) {
+                                val target = roomCode ?: return@TogetherAction
+                                previewBusy = true
+                                previewError = ""
+                                scope.launch {
+                                    try { preview = WestTogether.preview(target) }
+                                    catch (cancel: CancellationException) { throw cancel }
+                                    catch (failure: Exception) { previewError = failure.message ?: "Couldn't find party." }
+                                    finally { previewBusy = false }
+                                }
+                            } else WestTogether.enter(context, server, nickname.trim(), if (mode == "join") roomCode else null, capacity)
                         }
                     }
                     if (room.status.isNotBlank()) BasicText(togetherStatus(room.status),
@@ -118,11 +162,22 @@ fun WestTogetherDialog(inviteServer: String? = null, inviteCode: String? = null,
                     Spacer(Modifier.height(18.dp))
                     BasicText("Your party", style = typography.xxl.color(palette.text).copy(fontSize = 28.sp, fontWeight = FontWeight.SemiBold))
                     BasicText(togetherStatus(room.status), Modifier.padding(top = 8.dp), style = typography.xs.color(palette.textSecondary))
+                    if (room.status == "Connected") BasicText(when {
+                        room.buffering -> "Buffering…"
+                        room.adjusting -> "Sync adjusting…"
+                        room.latencyMs == null -> "Calibrating connection…"
+                        room.latencyMs!! > 600L -> "Connection unstable"
+                        else -> "Connected"
+                    }, style = typography.xs.color(palette.textSecondary))
                     Spacer(Modifier.height(22.dp))
                     TogetherCard {
                         BasicText("ROOM CODE", style = typography.xs.color(palette.textSecondary))
                         BasicText(room.code, style = typography.xxl.color(palette.accent).copy(fontWeight = FontWeight.Bold, letterSpacing = 3.sp))
-                        if (room.track.isNotBlank()) BasicText(room.track, style = typography.s.color(palette.text))
+                        TogetherAction("Copy room code") { clipboard.setText(AnnotatedString(room.code)) }
+                        if (room.track.isNotBlank()) {
+                            BasicText(if (room.playing) "Now playing" else "Paused", style = typography.xs.color(palette.textSecondary))
+                            BasicText(room.track, style = typography.s.color(palette.text))
+                        }
                         TogetherAction("Share invitation", primary = true) {
                             val text = "Join my WEST Together session!\n${server.trimEnd('/')}/invite/${room.code}\nRoom: ${room.code}"
                             context.startActivity(Intent.createChooser(Intent(Intent.ACTION_SEND)
@@ -131,22 +186,68 @@ fun WestTogetherDialog(inviteServer: String? = null, inviteCode: String? = null,
                     }
                     Spacer(Modifier.height(16.dp))
                     TogetherCard {
-                        BasicText("Members (${room.members.size}/5)", style = typography.m.color(palette.text).copy(fontWeight = FontWeight.SemiBold))
+                        BasicText("Members (${room.members.size}/${room.capacity})", style = typography.m.color(palette.text).copy(fontWeight = FontWeight.SemiBold))
                         room.members.forEach { (id, name) ->
                             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                                 Box(Modifier.size(38.dp).background(palette.accent.copy(alpha = .14f), CircleShape),
                                     contentAlignment = Alignment.Center) {
                                     BasicText(name.take(1).uppercase(), style = typography.m.color(palette.text))
                                 }
-                                BasicText(name, Modifier.weight(1f).padding(horizontal = 12.dp), style = typography.s.color(palette.text))
+                                Column(Modifier.weight(1f).padding(horizontal = 12.dp)) {
+                                    BasicText(name, style = typography.s.color(palette.text))
+                                    BasicText(if (id in room.connectedMembers) "Online" else "Reconnecting",
+                                        style = typography.xs.color(palette.textSecondary))
+                                }
                                 if (room.host && !name.endsWith(" · Host")) BasicText("Remove",
                                     Modifier.clip(RoundedCornerShape(12.dp)).clickable(role = Role.Button) {
                                         WestTogether.control("kick", org.json.JSONObject().put("memberId", id))
                                     }.padding(10.dp), style = typography.xs.color(palette.red))
                             }
                         }
+                        if (room.host) TogetherCapacity(room.capacity, maxOf(2, room.members.size), room.status == "Connected") {
+                            WestTogether.control("setMaxMembers", org.json.JSONObject().put("maxMembers", it))
+                        }
                         if (room.host) TogetherAction(if (room.hostOnly) "Allow everyone to control" else "Host-only controls") {
                             WestTogether.control("setHostOnlyControl", org.json.JSONObject().put("enabled", !room.hostOnly))
+                        }
+                    }
+                    Spacer(Modifier.height(16.dp))
+                    TogetherCard {
+                        BasicText("Up next", style = typography.m.color(palette.text).copy(fontWeight = FontWeight.SemiBold))
+                        val canControl = room.status == "Connected" && (!room.hostOnly || room.host)
+                        if (room.host) TogetherAction(if (room.autoplay) "AutoPlay · On" else "AutoPlay · Off", enabled = canControl) {
+                            WestTogether.control("setAutoplay", org.json.JSONObject().put("enabled", !room.autoplay))
+                        }
+                        if (room.upcoming.isEmpty()) BasicText("Add songs from WEST to build your shared queue.",
+                            style = typography.xs.color(palette.textSecondary))
+                        room.upcoming.forEachIndexed { index, track ->
+                            Column(Modifier.fillMaxWidth().padding(vertical = 4.dp)) {
+                                BasicText(track.title.ifBlank { "Untitled track" }, style = typography.s.color(palette.text))
+                                if (track.artist.isNotBlank()) BasicText(track.artist, style = typography.xs.color(palette.textSecondary))
+                                if (canControl) Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                    Box(Modifier.weight(1f)) {
+                                        TogetherAction("Move up", enabled = index > 0) {
+                                            WestTogether.control("queueMove", org.json.JSONObject()
+                                                .put("fromIndex", track.index).put("toIndex", track.index - 1))
+                                        }
+                                    }
+                                    Box(Modifier.weight(1f)) {
+                                        TogetherAction("Remove") {
+                                            WestTogether.control("queueRemove", org.json.JSONObject().put("videoId", track.id))
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                        if (room.upcoming.isNotEmpty() && canControl) TogetherAction("Clear upcoming queue") {
+                            WestTogether.control("queueClear")
+                        }
+                    }
+                    if (room.activity.isNotEmpty()) {
+                        Spacer(Modifier.height(16.dp))
+                        TogetherCard {
+                            BasicText("Party activity", style = typography.m.color(palette.text).copy(fontWeight = FontWeight.SemiBold))
+                            room.activity.take(10).forEach { BasicText(it, style = typography.xs.color(palette.textSecondary)) }
                         }
                     }
                     Spacer(Modifier.height(16.dp))
@@ -154,6 +255,21 @@ fun WestTogetherDialog(inviteServer: String? = null, inviteCode: String? = null,
                 }
             }
         }
+    }
+}
+
+@Composable
+private fun TogetherCapacity(value: Int, minimum: Int, enabled: Boolean, onChange: (Int) -> Unit) {
+    val (palette, typography) = LocalAppearance.current
+    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+        BasicText("Party capacity", Modifier.weight(1f), style = typography.s.color(palette.text))
+        Box(Modifier.size(44.dp).clip(CircleShape).background(palette.glassBrush())
+            .clickable(enabled = enabled && value > minimum, role = Role.Button) { onChange(value - 1) },
+            contentAlignment = Alignment.Center) { BasicText("−", style = typography.l.color(palette.text)) }
+        BasicText(value.toString(), Modifier.padding(horizontal = 12.dp), style = typography.m.color(palette.text))
+        Box(Modifier.size(44.dp).clip(CircleShape).background(palette.glassBrush())
+            .clickable(enabled = enabled && value < 10, role = Role.Button) { onChange(value + 1) },
+            contentAlignment = Alignment.Center) { BasicText("+", style = typography.l.color(palette.text)) }
     }
 }
 
@@ -219,7 +335,7 @@ private fun TogetherField(label: String, value: String, enabled: Boolean, onChan
 
 private fun togetherStatus(status: String): String = when {
     status.isBlank() -> "Connecting…"
-    status == "Connected" || status.startsWith("Connecting") || status.startsWith("Reconnecting") -> status
+    status == "Connected" || status.startsWith("Connecting") || status.startsWith("Reconnecting") || status.startsWith("Getting Together ready") -> status
     status.contains("not found", ignoreCase = true) || status.contains("expired", ignoreCase = true) -> "Room not found or expired. Check the invitation."
     status.contains("full", ignoreCase = true) -> "This party is full."
     status.startsWith("Player is starting") -> "Player is starting. Try again."
