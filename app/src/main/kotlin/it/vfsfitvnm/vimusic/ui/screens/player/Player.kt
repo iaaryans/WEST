@@ -387,6 +387,8 @@ fun Player(
             mutableStateOf(false)
         }
         var isImmersiveOpen by rememberSaveable { mutableStateOf(false) }
+        var showTogether by rememberSaveable { mutableStateOf(false) }
+        if (showTogether) it.vfsfitvnm.vimusic.together.WestTogetherDialog { showTogether = false }
         if (isImmersiveOpen) {
             val positionAndDuration = positionAndDurationState.value
             ImmersivePlayerDialog(
@@ -523,6 +525,7 @@ fun Player(
                         )
                     }
                     Spacer(modifier = Modifier.weight(1f))
+                    it.vfsfitvnm.vimusic.ui.components.themed.DialogTextButton("Together", onClick = { showTogether = true })
                 }
 
                 Box(

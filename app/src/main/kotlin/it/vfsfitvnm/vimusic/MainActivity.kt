@@ -139,6 +139,7 @@ class MainActivity : ComponentActivity(), PersistMapOwner {
     }
 
     private var binder by mutableStateOf<PlayerService.Binder?>(null)
+    private var togetherInvite by mutableStateOf<Pair<String, String>?>(null)
 
     override lateinit var persistMap: PersistMap
     private var updatePollJob: Job? = null
@@ -411,6 +412,9 @@ class MainActivity : ComponentActivity(), PersistMapOwner {
                     LocalPlayerAwareWindowInsets provides playerAwareWindowInsets,
                     LocalLayoutDirection provides LayoutDirection.Ltr
                 ) {
+                    togetherInvite?.let { (server, code) ->
+                        it.vfsfitvnm.vimusic.together.WestTogetherDialog(server, code) { togetherInvite = null }
+                    }
                     val showUpdatePrompt by AppUpdateManager.promptVisible.collectAsState()
                     if (showUpdatePrompt && !showPersonalization) {
                         UpdatePromptSheet(onDismiss = AppUpdateManager::dismissPrompt)
@@ -518,6 +522,14 @@ class MainActivity : ComponentActivity(), PersistMapOwner {
 
         intent.data = null
         this.intent = null
+        if (uri.scheme == "west" && uri.host == "party") {
+            val code = uri.lastPathSegment.orEmpty()
+            val server = uri.getQueryParameter("server").orEmpty()
+            if (code.matches(Regex("[A-Za-z0-9]{6}")) && server.startsWith("https://")) {
+                togetherInvite = server to code
+            }
+            return
+        }
 
         if ((uri.scheme == "https" && uri.host == "westapp.netlify.app" && (uri.path.orEmpty() in listOf("", "/") || uri.path.orEmpty().startsWith("/p/"))) ||
             (uri.scheme == "west" && uri.host == "share")) {
