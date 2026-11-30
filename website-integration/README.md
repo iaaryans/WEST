@@ -1,0 +1,7 @@
+# WEST playlist sharing website integration
+
+Copy netlify/functions/playlist-share.mjs into the existing WEST website source's configured functions directory. Run npm install @netlify/blobs in that website project, preserve its existing build and publish configuration, then deploy to the existing westapp.netlify.app site using Netlify CLI or its normal build pipeline. Static drag-and-drop alone does not deploy these functions. Do not replace the existing site.
+
+Routes: POST /api/playlist-share accepts version-1 portable playlist JSON and returns a 16-character ID. GET /api/playlist-share?id=ID returns portable JSON. GET /p/ID renders the website fallback with Open in WEST and downloadable playlist. Android accepts short links and legacy compressed fragments. If publishing fails it shares a portable file instead.
+
+Verify existing /.well-known/assetlinks.json includes production package and release certificate SHA-256. Preserve existing entries and allow /p/ if using dynamic app-link rules. Test signed APK and WhatsApp with and without WEST installed. Confirm Netlify rate limiting availability and usage limits before public deployment; enforce storage retention and abuse controls. Shared snapshots are unlisted, not private; anyone with the link can read them. No account secrets belong in APK. Deploy and smoke test before releasing v0.5.16. This commit does not deploy the website.

@@ -51,6 +51,7 @@ import it.vfsfitvnm.vimusic.utils.rememberPreference
 @Composable
 fun HomeAlbums(
     onAlbumClick: (Album) -> Unit,
+    libraryQuery: String = "",
 
 ) {
     val (colorPalette) = LocalAppearance.current
@@ -67,10 +68,7 @@ fun HomeAlbums(
     val thumbnailSizeDp = Dimensions.thumbnails.song * 2
     val thumbnailSizePx = thumbnailSizeDp.px
 
-    val sortOrderIconRotation by animateFloatAsState(
-        targetValue = if (sortOrder == SortOrder.Ascending) 0f else 180f,
-        animationSpec = tween(durationMillis = 400, easing = LinearEasing)
-    )
+    val visible = if (libraryQuery.isBlank()) items else items.filter { libraryMatches(libraryQuery, it.title, it.authorsText) }
 
     val lazyListState = rememberLazyListState()
 
@@ -87,42 +85,17 @@ fun HomeAlbums(
                 key = "header",
                 contentType = 0
             ) {
-                Header(title = "Albums") {
-                    HeaderIconButton(
-                        icon = R.drawable.calendar,
-                        color = if (sortBy == AlbumSortBy.Year) colorPalette.text else colorPalette.textDisabled,
-                        onClick = { sortBy = AlbumSortBy.Year }
-                    )
+                LibraryCollectionControls("Albums", visible.size, listOf(AlbumSortBy.DateAdded to "Recently added", AlbumSortBy.Title to "Alphabetical", AlbumSortBy.Year to "Release year"),
+                    sortBy, { sortBy = it }, sortOrder == SortOrder.Ascending, { sortOrder = !sortOrder })
+            }
 
-                    HeaderIconButton(
-                        icon = R.drawable.text,
-                        color = if (sortBy == AlbumSortBy.Title) colorPalette.text else colorPalette.textDisabled,
-                        onClick = { sortBy = AlbumSortBy.Title }
-                    )
-
-                    HeaderIconButton(
-                        icon = R.drawable.time,
-                        color = if (sortBy == AlbumSortBy.DateAdded) colorPalette.text else colorPalette.textDisabled,
-                        onClick = { sortBy = AlbumSortBy.DateAdded }
-                    )
-
-                    Spacer(
-                        modifier = Modifier
-                            .width(2.dp)
-                    )
-
-                    HeaderIconButton(
-                        icon = R.drawable.arrow_up,
-                        color = colorPalette.text,
-                        onClick = { sortOrder = !sortOrder },
-                        modifier = Modifier
-                            .graphicsLayer { rotationZ = sortOrderIconRotation }
-                    )
-                }
+            if (visible.isEmpty()) item(key = "empty") {
+                LibraryEmptyState(if (libraryQuery.isBlank()) "No albums yet" else "No matching albums",
+                    if (libraryQuery.isBlank()) "Save albums to find them here." else "Try a different search.")
             }
 
             items(
-                items = items,
+                items = visible,
                 key = Album::id
             ) { album ->
                 AlbumItem(

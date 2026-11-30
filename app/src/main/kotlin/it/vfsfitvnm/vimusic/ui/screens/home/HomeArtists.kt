@@ -53,6 +53,7 @@ import it.vfsfitvnm.vimusic.utils.rememberPreference
 @Composable
 fun HomeArtistList(
     onArtistClick: (Artist) -> Unit,
+    libraryQuery: String = "",
 
 ) {
     val (colorPalette) = LocalAppearance.current
@@ -69,10 +70,7 @@ fun HomeArtistList(
     val thumbnailSizeDp = Dimensions.thumbnails.song * 2
     val thumbnailSizePx = thumbnailSizeDp.px
 
-    val sortOrderIconRotation by animateFloatAsState(
-        targetValue = if (sortOrder == SortOrder.Ascending) 0f else 180f,
-        animationSpec = tween(durationMillis = 400, easing = LinearEasing)
-    )
+    val visible = if (libraryQuery.isBlank()) items else items.filter { libraryMatches(libraryQuery, it.name) }
 
     val lazyGridState = rememberLazyGridState()
 
@@ -96,35 +94,16 @@ fun HomeArtistList(
                 contentType = 0,
                 span = { GridItemSpan(maxLineSpan) }
             ) {
-                Header(title = "Artists") {
-                    HeaderIconButton(
-                        icon = R.drawable.text,
-                        color = if (sortBy == ArtistSortBy.Name) colorPalette.text else colorPalette.textDisabled,
-                        onClick = { sortBy = ArtistSortBy.Name }
-                    )
-
-                    HeaderIconButton(
-                        icon = R.drawable.time,
-                        color = if (sortBy == ArtistSortBy.DateAdded) colorPalette.text else colorPalette.textDisabled,
-                        onClick = { sortBy = ArtistSortBy.DateAdded }
-                    )
-
-                    Spacer(
-                        modifier = Modifier
-                            .width(2.dp)
-                    )
-
-                    HeaderIconButton(
-                        icon = R.drawable.arrow_up,
-                        color = colorPalette.text,
-                        onClick = { sortOrder = !sortOrder },
-                        modifier = Modifier
-                            .graphicsLayer { rotationZ = sortOrderIconRotation }
-                    )
-                }
+                LibraryCollectionControls("Artists", visible.size, listOf(ArtistSortBy.DateAdded to "Recently added", ArtistSortBy.Name to "Alphabetical"),
+                    sortBy, { sortBy = it }, sortOrder == SortOrder.Ascending, { sortOrder = !sortOrder })
             }
 
-            items(items = items, key = Artist::id) { artist ->
+            if (visible.isEmpty()) item(key = "empty", span = { GridItemSpan(maxLineSpan) }) {
+                LibraryEmptyState(if (libraryQuery.isBlank()) "No artists yet" else "No matching artists",
+                    if (libraryQuery.isBlank()) "Save artists to build your collection." else "Try a different search.")
+            }
+
+            items(items = visible, key = Artist::id) { artist ->
                 ArtistItem(
                     artist = artist,
                     thumbnailSizePx = thumbnailSizePx,

@@ -155,7 +155,10 @@ internal suspend fun shareLocalPlaylist(context: Context, playlist: PlaylistWith
             try {
                 file.writeBytes(bytes)
                 val uri = FileProvider.getUriForFile(context, "${context.packageName}.fileprovider", file)
-                val link = playlistShareLink(content)
+                val link = try {
+                    publishPlaylistLink(content)
+                } catch (e: CancellationException) { throw e }
+                catch (e: Exception) { null }
                 val art = playlistArtwork(context, playlist.songs)
                 val bitmap = try {
                     SongShareCard.render(context, art, label(playlist.playlist.name, "WEST playlist"),
@@ -172,11 +175,11 @@ internal suspend fun shareLocalPlaylist(context: Context, playlist: PlaylistWith
                     putExtra(Intent.EXTRA_TEXT, "${playlist.playlist.name} · ${playlist.songs.size} songs\n$link")
                     clipData = ClipData.newRawUri("WEST playlist card", cardUri)
                     addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
-                } else Intent(Intent.ACTION_SEND_MULTIPLE).apply {
-                    type = "*/*"
-                    putParcelableArrayListExtra(Intent.EXTRA_STREAM, arrayListOf(cardUri, uri))
-                    putExtra(Intent.EXTRA_TEXT, "Import the attached WEST playlist in Library.\n$WEST_SHARE_HOME")
-                    clipData = ClipData.newRawUri("WEST playlist card", cardUri).apply { addItem(ClipData.Item(uri)) }
+                } else Intent(Intent.ACTION_SEND).apply {
+                    type = "application/octet-stream"
+                    putExtra(Intent.EXTRA_STREAM, uri)
+                    putExtra(Intent.EXTRA_TEXT, "Import the attached WEST playlist in Library → Import Playlist.\n$WEST_SHARE_HOME")
+                    clipData = ClipData.newRawUri("WEST playlist", uri)
                     addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
                 }
             } catch (e: Exception) {
@@ -184,6 +187,7 @@ internal suspend fun shareLocalPlaylist(context: Context, playlist: PlaylistWith
                 throw e
             }
         }
+        if (intent.type != "image/png") Toast.makeText(context, "Short link unavailable. Sharing a portable playlist file instead.", Toast.LENGTH_LONG).show()
         context.startActivity(Intent.createChooser(intent, "Share playlist"))
     } catch (e: CancellationException) {
         throw e

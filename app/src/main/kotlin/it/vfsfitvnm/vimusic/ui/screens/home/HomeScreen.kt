@@ -7,7 +7,6 @@ import it.vfsfitvnm.compose.routing.Route
 import it.vfsfitvnm.vimusic.ui.screens.search.searchTermForSubmission
 import it.vfsfitvnm.vimusic.enums.BuiltInPlaylist
 import it.vfsfitvnm.vimusic.ui.components.themed.BrowseShell
-import it.vfsfitvnm.vimusic.ui.components.themed.FilterPage
 
 
 import androidx.compose.animation.ExperimentalAnimationApi
@@ -145,17 +144,17 @@ fun HomeScreen(onPlaylistUrl: (String) -> Unit, onOpenPlayer: () -> Unit = {}) {
                         3 -> {
                             val (filter, choose) = rememberSaveable { mutableStateOf(0) }
                             val lists = rememberSaveableStateHolder()
-                            FilterPage(listOf("Playlists", "Songs", "Artists", "Albums"), filter, choose, header = {
-                                LibraryShortcuts({ builtInPlaylistRoute(BuiltInPlaylist.Favorites) },
-                                    { builtInPlaylistRoute(BuiltInPlaylist.Offline) })
-                            }) {
+                            var libraryQuery by rememberSaveable { mutableStateOf("") }
+                            LibraryPage(filter, choose, libraryQuery, { libraryQuery = it },
+                                favorites = { builtInPlaylistRoute(BuiltInPlaylist.Favorites) },
+                                offline = { builtInPlaylistRoute(BuiltInPlaylist.Offline) }) {
                                 lists.SaveableStateProvider(filter) {
                                     when (filter) {
                                         0 -> HomePlaylists(onPlaylistClick = { localPlaylistRoute(it.id) },
-                                            onImportFromSpotify = { spotifyImportRoute() })
-                                        1 -> HomeSongs()
-                                        2 -> HomeArtistList(onArtistClick = { artistRoute(it.id) })
-                                        3 -> HomeAlbums(onAlbumClick = { albumRoute(it.id) })
+                                            onImportFromSpotify = { spotifyImportRoute() }, libraryQuery = libraryQuery)
+                                        1 -> HomeSongs(libraryQuery)
+                                        2 -> HomeArtistList(onArtistClick = { artistRoute(it.id) }, libraryQuery = libraryQuery)
+                                        3 -> HomeAlbums(onAlbumClick = { albumRoute(it.id) }, libraryQuery = libraryQuery)
                                     }
                                 }
                             }

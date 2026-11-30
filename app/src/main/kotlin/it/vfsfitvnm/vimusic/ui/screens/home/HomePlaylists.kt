@@ -2,6 +2,8 @@ package it.vfsfitvnm.vimusic.ui.screens.home
 
 import it.vfsfitvnm.vimusic.ui.components.themed.browsePageColor
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.heightIn
+import it.vfsfitvnm.vimusic.ui.styling.glassSurface
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -83,6 +85,7 @@ fun HomePlaylists(
 
     onPlaylistClick: (Playlist) -> Unit,
     onImportFromSpotify: () -> Unit,
+    libraryQuery: String = "",
 
 ) {
     val (colorPalette, typography) = LocalAppearance.current
@@ -124,12 +127,9 @@ fun HomePlaylists(
         Database.playlistPreviews(sortBy, sortOrder).collect { items = it }
     }
 
-    val sortOrderIconRotation by animateFloatAsState(
-        targetValue = if (sortOrder == SortOrder.Ascending) 0f else 180f,
-        animationSpec = tween(durationMillis = 400, easing = LinearEasing)
-    )
-
-    val thumbnailSizeDp = 108.dp
+    var grid by rememberSaveable { mutableStateOf(false) }
+    val visible = if (libraryQuery.isBlank()) items else items.filter { libraryMatches(libraryQuery, it.playlist.name) }
+    val thumbnailSizeDp = if (grid) 108.dp else 64.dp
     val thumbnailSizePx = thumbnailSizeDp.px
 
     val lazyGridState = rememberLazyGridState()
@@ -137,10 +137,10 @@ fun HomePlaylists(
     Box {
         LazyVerticalGrid(
             state = lazyGridState,
-            columns = GridCells.Adaptive(Dimensions.thumbnails.song * 2 + Dimensions.itemsVerticalPadding * 2),
+            columns = if (grid) GridCells.Adaptive(144.dp) else GridCells.Fixed(1),
             contentPadding = LocalPlayerAwareWindowInsets.current
                 .only(WindowInsetsSides.Vertical + WindowInsetsSides.End).asPaddingValues(),
-            verticalArrangement = Arrangement.spacedBy(Dimensions.itemsVerticalPadding * 2),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
             horizontalArrangement = Arrangement.spacedBy(
                 space = Dimensions.itemsVerticalPadding * 2,
                 alignment = Alignment.CenterHorizontally
@@ -149,45 +149,10 @@ fun HomePlaylists(
                 .fillMaxSize()
                 .background(browsePageColor(colorPalette.background0))
         ) {
-            item(key = "header", contentType = 0, span = { GridItemSpan(maxLineSpan) }) {
-                Header(title = "Playlists") {
-                    HeaderIconButton(icon = R.drawable.add, color = colorPalette.accent, description = "New playlist", onClick = { isCreatingANewPlaylist = true })
-                    HeaderIconButton(icon = R.drawable.download, color = colorPalette.text, description = "Import WEST playlist", onClick = { importPlaylist.launch(arrayOf("*/*")) })
-                    Spacer(
-                        modifier = Modifier
-                            .weight(1f)
-                    )
-
-                    HeaderIconButton(
-                        icon = R.drawable.medical,
-                        color = if (sortBy == PlaylistSortBy.SongCount) colorPalette.text else colorPalette.textDisabled,
-                        onClick = { sortBy = PlaylistSortBy.SongCount }
-                    )
-
-                    HeaderIconButton(
-                        icon = R.drawable.text,
-                        color = if (sortBy == PlaylistSortBy.Name) colorPalette.text else colorPalette.textDisabled,
-                        onClick = { sortBy = PlaylistSortBy.Name }
-                    )
-
-                    HeaderIconButton(
-                        icon = R.drawable.time,
-                        color = if (sortBy == PlaylistSortBy.DateAdded) colorPalette.text else colorPalette.textDisabled,
-                        onClick = { sortBy = PlaylistSortBy.DateAdded }
-                    )
-
-                    Spacer(
-                        modifier = Modifier
-                            .width(2.dp)
-                    )
-
-                    HeaderIconButton(
-                        icon = R.drawable.arrow_up,
-                        color = colorPalette.text,
-                        onClick = { sortOrder = !sortOrder },
-                        modifier = Modifier
-                            .graphicsLayer { rotationZ = sortOrderIconRotation }
-                    )
+            item(key = "playlist-actions", span = { GridItemSpan(maxLineSpan) }) {
+                Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    LibraryAction("New playlist", R.drawable.add, { isCreatingANewPlaylist = true }, Modifier.weight(1f))
+                    LibraryAction("Import Playlist", R.drawable.download, { importPlaylist.launch(arrayOf("*/*")) }, Modifier.weight(1f))
                 }
             }
 
@@ -197,29 +162,40 @@ fun HomePlaylists(
                         .fillMaxWidth()
                         .padding(horizontal = 16.dp)
                         .clip(RoundedCornerShape(16.dp))
-                        .background(colorPalette.background1)
+                        .background(colorPalette.glassSurface)
                         .clickable(role = Role.Button, onClick = onImportFromSpotify)
-                        .padding(16.dp),
+                        .heightIn(min = 64.dp).padding(horizontal = 12.dp, vertical = 10.dp),
                     horizontalArrangement = Arrangement.spacedBy(12.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Image(painterResource(R.drawable.spotify_logo), null, Modifier.size(40.dp))
+                    Image(painterResource(R.drawable.spotify_logo), null, Modifier.size(34.dp))
                     Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                        BasicText("Import from Spotify", style = typography.s.semiBold.copy(color = colorPalette.text))
-                        BasicText("Paste a public playlist link", style = typography.xs.copy(color = colorPalette.textSecondary))
+                        BasicText("Import from Spotify", style = typography.xs.semiBold.copy(color = colorPalette.text))
+                        BasicText("Import a public playlist", style = typography.xxs.copy(color = colorPalette.textSecondary))
                     }
                     Image(painterResource(R.drawable.chevron_forward), null, Modifier.size(18.dp),
                         colorFilter = ColorFilter.tint(colorPalette.textSecondary))
                 }
             }
 
-            items(items = items, key = { it.playlist.id }) { playlistPreview ->
+            item(key = "collection", span = { GridItemSpan(maxLineSpan) }) {
+                LibraryCollectionControls("Your collection", visible.size,
+                    listOf(PlaylistSortBy.DateAdded to "Recently added", PlaylistSortBy.Name to "Alphabetical", PlaylistSortBy.SongCount to "Song count"),
+                    sortBy, { sortBy = it }, sortOrder == SortOrder.Ascending, { sortOrder = !sortOrder },
+                    grid = grid, onLayout = { grid = !grid })
+            }
+            if (visible.isEmpty()) item(key = "empty", span = { GridItemSpan(maxLineSpan) }) {
+                LibraryEmptyState(if (libraryQuery.isBlank()) "No playlists yet" else "No matching playlists",
+                    if (libraryQuery.isBlank()) "Create a playlist or import one to get started." else "Try a different search.")
+            }
+            items(items = visible, key = { it.playlist.id }) { playlistPreview ->
                 PlaylistItem(
                     playlist = playlistPreview,
                     thumbnailSizeDp = thumbnailSizeDp,
                     thumbnailSizePx = thumbnailSizePx,
-                    alternative = true,
+                    alternative = grid,
                     modifier = Modifier
+                        .then(if (grid) Modifier else Modifier.padding(horizontal = 16.dp).clip(RoundedCornerShape(16.dp)).background(colorPalette.glassSurface))
                         .clickable(onClick = { onPlaylistClick(playlistPreview.playlist) })
                         .animateItemPlacement()
                 )
