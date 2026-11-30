@@ -1,22 +1,39 @@
 package it.vfsfitvnm.vimusic.together
 
 import android.content.Intent
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicText
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
-import it.vfsfitvnm.vimusic.ui.components.themed.DefaultDialog
-import it.vfsfitvnm.vimusic.ui.components.themed.DialogTextButton
+import androidx.compose.ui.unit.sp
+import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
 import it.vfsfitvnm.vimusic.ui.styling.LocalAppearance
+import it.vfsfitvnm.vimusic.ui.styling.glassBrush
 import it.vfsfitvnm.vimusic.utils.color
 
 @Composable
@@ -27,55 +44,185 @@ fun WestTogetherDialog(inviteServer: String? = null, inviteCode: String? = null,
     val server = WestTogether.DEFAULT_SERVER
     var nickname by rememberSaveable { mutableStateOf(prefs.getString("nickname", "").orEmpty()) }
     var code by rememberSaveable(inviteCode) { mutableStateOf(inviteCode.orEmpty()) }
+    var mode by rememberSaveable(inviteCode) { mutableStateOf(if (inviteCode.isNullOrBlank()) "landing" else "join") }
     val roomCode = parseRoomCode(code)
     val (palette, typography) = LocalAppearance.current
-    DefaultDialog(onDismiss = onDismiss, modifier = Modifier.fillMaxWidth()) {
-        Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            BasicText("WEST Together", style = typography.m.color(palette.text))
-            BasicText(if (room.status.isBlank()) "Listen in sync with your friends." else room.status,
-                style = typography.xs.color(palette.textSecondary))
-            if (room.code.isBlank()) {
-                TogetherField("Your nickname", nickname) { nickname = it }
-                DialogTextButton("Create session", enabled = !room.busy && nickname.isNotBlank(), primary = true,
-                    onClick = { WestTogether.enter(context, server, nickname, null) })
-                TogetherField("Room code or invitation link", code) { code = it }
-                if (roomCode == null || nickname.isBlank()) BasicText(
-                    if (nickname.isBlank()) "Enter your nickname to continue." else "Enter the host’s six-character code or paste their invitation.",
-                    style = typography.xs.color(palette.textSecondary))
-                DialogTextButton("Join session", enabled = !room.busy && nickname.isNotBlank() && roomCode != null,
-                    onClick = { roomCode?.let { WestTogether.enter(context, server, nickname, it) } })
-            } else {
-                BasicText("Room · ${room.code}", style = typography.m.color(palette.accent))
-                BasicText(room.track, style = typography.s.color(palette.text))
-                DialogTextButton("Share invitation", onClick = {
-                    val text = "Join my WEST Together session!\n${server.trimEnd('/')}/invite/${room.code}\nRoom: ${room.code}"
-                    context.startActivity(Intent.createChooser(Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, text), "Invite friends"))
-                })
-                BasicText("Members (${room.members.size}/5)", style = typography.s.color(palette.text))
-                room.members.forEach { (id, name) ->
-                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                        BasicText(name, style = typography.xs.color(palette.text))
-                        if (room.host && !name.endsWith(" · Host")) DialogTextButton("Remove", onClick = {
-                            WestTogether.control("kick", org.json.JSONObject().put("memberId", id))
-                        })
-                    }
+    val back: () -> Unit = {
+        if (room.code.isBlank() && mode != "landing" && !room.busy) mode = "landing"
+        else onDismiss()
+    }
+    LaunchedEffect(room.code) { if (room.code.isNotBlank()) mode = "landing" }
+
+    Dialog(onDismissRequest = back,
+        properties = DialogProperties(usePlatformDefaultWidth = false, dismissOnClickOutside = false)) {
+        Column(Modifier.fillMaxSize().background(palette.background0)
+            .background(Brush.verticalGradient(listOf(palette.accent.copy(alpha = .08f),
+                palette.background0.copy(alpha = 0f), palette.background0))).imePadding()) {
+            Box(Modifier.padding(horizontal = 22.dp, vertical = 14.dp).size(48.dp)
+                .clip(CircleShape).background(palette.glassBrush())
+                .clickable(role = Role.Button, onClick = back)
+                .semantics { contentDescription = "Back" }, contentAlignment = Alignment.Center) {
+                Canvas(Modifier.size(20.dp)) {
+                    val a = Offset(size.width * .65f, size.height * .18f)
+                    val b = Offset(size.width * .32f, size.height * .50f)
+                    val c = Offset(size.width * .65f, size.height * .82f)
+                    drawLine(palette.text, a, b, strokeWidth = 2.5.dp.toPx())
+                    drawLine(palette.text, b, c, strokeWidth = 2.5.dp.toPx())
                 }
-                if (room.host) DialogTextButton(if (room.hostOnly) "Allow everyone to control" else "Host-only controls",
-                    onClick = { WestTogether.control("setHostOnlyControl", org.json.JSONObject().put("enabled", !room.hostOnly)) })
-                DialogTextButton("Leave session", onClick = { WestTogether.leave() })
             }
-            DialogTextButton("Close", onClick = onDismiss)
+            Column(Modifier.fillMaxWidth().weight(1f).verticalScroll(rememberScrollState())
+                .padding(horizontal = 24.dp).padding(bottom = 32.dp),
+                horizontalAlignment = Alignment.CenterHorizontally) {
+                BasicText("Listen together", Modifier.fillMaxWidth(), style = typography.xxl.color(palette.text)
+                    .copy(fontWeight = FontWeight.Bold))
+                Spacer(Modifier.height(32.dp))
+                if (room.code.isBlank()) {
+                    TogetherArtwork()
+                    Spacer(Modifier.height(28.dp))
+                    BasicText(when (mode) { "create" -> "Create a party"; "join" -> "Join a party"; else -> "Start a party" },
+                        style = typography.xxl.color(palette.text).copy(fontSize = 28.sp,
+                            fontWeight = FontWeight.SemiBold, textAlign = TextAlign.Center))
+                    Spacer(Modifier.height(12.dp))
+                    BasicText(when (mode) {
+                        "create" -> "Choose a name your friends will recognize."
+                        "join" -> "Enter a room code or paste your friend's invitation."
+                        else -> "Because music sounds better together. Invite friends to listen and add songs in real time, wherever they are."
+                    }, style = typography.s.color(palette.textSecondary).copy(textAlign = TextAlign.Center))
+                    Spacer(Modifier.height(30.dp))
+                    if (mode == "landing") {
+                        TogetherAction("Create a party", enabled = !room.busy, primary = true) { mode = "create" }
+                        Spacer(Modifier.height(12.dp))
+                        TogetherAction("Join existing", enabled = !room.busy) { mode = "join" }
+                    } else {
+                        TogetherField("Your nickname", nickname, !room.busy) { nickname = it.take(40) }
+                        if (mode == "join") {
+                            Spacer(Modifier.height(16.dp))
+                            TogetherField("Room code or invitation link", code, !room.busy) { code = it }
+                            if (code.isNotBlank() && roomCode == null) {
+                                BasicText("Enter a valid six-character room code or invitation.",
+                                    Modifier.fillMaxWidth().padding(top = 8.dp), style = typography.xs.color(palette.textSecondary))
+                            }
+                        }
+                        Spacer(Modifier.height(24.dp))
+                        TogetherAction(if (room.busy) "Connecting…" else if (mode == "join") "Join a party" else "Create a party",
+                            enabled = !room.busy && nickname.isNotBlank() && (mode != "join" || roomCode != null), primary = true) {
+                            WestTogether.enter(context, server, nickname.trim(), if (mode == "join") roomCode else null)
+                        }
+                    }
+                    if (room.status.isNotBlank()) BasicText(togetherStatus(room.status),
+                        Modifier.padding(top = 16.dp), style = typography.xs.color(palette.textSecondary).copy(textAlign = TextAlign.Center))
+                } else {
+                    TogetherArtwork(compact = true)
+                    Spacer(Modifier.height(18.dp))
+                    BasicText("Your party", style = typography.xxl.color(palette.text).copy(fontSize = 28.sp, fontWeight = FontWeight.SemiBold))
+                    BasicText(togetherStatus(room.status), Modifier.padding(top = 8.dp), style = typography.xs.color(palette.textSecondary))
+                    Spacer(Modifier.height(22.dp))
+                    TogetherCard {
+                        BasicText("ROOM CODE", style = typography.xs.color(palette.textSecondary))
+                        BasicText(room.code, style = typography.xxl.color(palette.accent).copy(fontWeight = FontWeight.Bold, letterSpacing = 3.sp))
+                        if (room.track.isNotBlank()) BasicText(room.track, style = typography.s.color(palette.text))
+                        TogetherAction("Share invitation", primary = true) {
+                            val text = "Join my WEST Together session!\n${server.trimEnd('/')}/invite/${room.code}\nRoom: ${room.code}"
+                            context.startActivity(Intent.createChooser(Intent(Intent.ACTION_SEND)
+                                .setType("text/plain").putExtra(Intent.EXTRA_TEXT, text), "Invite friends"))
+                        }
+                    }
+                    Spacer(Modifier.height(16.dp))
+                    TogetherCard {
+                        BasicText("Members (${room.members.size}/5)", style = typography.m.color(palette.text).copy(fontWeight = FontWeight.SemiBold))
+                        room.members.forEach { (id, name) ->
+                            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                                Box(Modifier.size(38.dp).background(palette.accent.copy(alpha = .14f), CircleShape),
+                                    contentAlignment = Alignment.Center) {
+                                    BasicText(name.take(1).uppercase(), style = typography.m.color(palette.text))
+                                }
+                                BasicText(name, Modifier.weight(1f).padding(horizontal = 12.dp), style = typography.s.color(palette.text))
+                                if (room.host && !name.endsWith(" · Host")) BasicText("Remove",
+                                    Modifier.clip(RoundedCornerShape(12.dp)).clickable(role = Role.Button) {
+                                        WestTogether.control("kick", org.json.JSONObject().put("memberId", id))
+                                    }.padding(10.dp), style = typography.xs.color(palette.red))
+                            }
+                        }
+                        if (room.host) TogetherAction(if (room.hostOnly) "Allow everyone to control" else "Host-only controls") {
+                            WestTogether.control("setHostOnlyControl", org.json.JSONObject().put("enabled", !room.hostOnly))
+                        }
+                    }
+                    Spacer(Modifier.height(16.dp))
+                    TogetherAction("Leave session") { WestTogether.leave(); mode = "landing" }
+                }
+            }
         }
     }
 }
 
 @Composable
-private fun TogetherField(label: String, value: String, onChange: (String) -> Unit) {
+private fun TogetherArtwork(compact: Boolean = false) {
+    val (palette, _) = LocalAppearance.current
+    Box(Modifier.size(if (compact) 140.dp else 210.dp).background(
+        Brush.radialGradient(listOf(palette.accent.copy(alpha = .24f), palette.accent.copy(alpha = .08f),
+            palette.accent.copy(alpha = 0f))), CircleShape), contentAlignment = Alignment.Center) {
+        Box(Modifier.size(if (compact) 90.dp else 134.dp).clip(CircleShape)
+            .background(palette.glassBrush()).border(1.dp, palette.accent.copy(alpha = .38f), CircleShape),
+            contentAlignment = Alignment.Center) {
+            Canvas(Modifier.size(if (compact) 42.dp else 60.dp)) {
+                val w = size.width
+                val h = size.height
+                val stroke = Stroke(2.5.dp.toPx())
+                drawCircle(palette.text, w * .13f, Offset(w * .36f, h * .30f), style = stroke)
+                drawCircle(palette.text.copy(alpha = .65f), w * .105f, Offset(w * .73f, h * .34f), style = stroke)
+                drawArc(palette.text, 180f, 180f, false, Offset(w * .09f, h * .53f),
+                    Size(w * .54f, h * .49f), style = stroke)
+                drawArc(palette.text.copy(alpha = .65f), 215f, 145f, false, Offset(w * .55f, h * .56f),
+                    Size(w * .39f, h * .42f), style = stroke)
+            }
+        }
+    }
+}
+
+@Composable
+private fun TogetherCard(content: @Composable ColumnScope.() -> Unit) {
+    val (palette, _) = LocalAppearance.current
+    val shape = RoundedCornerShape(24.dp)
+    Column(Modifier.fillMaxWidth().clip(shape).background(palette.glassBrush())
+        .border(1.dp, palette.text.copy(alpha = .08f), shape).padding(18.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp), content = content)
+}
+
+@Composable
+private fun TogetherAction(label: String, enabled: Boolean = true, primary: Boolean = false, onClick: () -> Unit) {
     val (palette, typography) = LocalAppearance.current
-    BasicText(label, style = typography.xs.color(palette.textSecondary))
-    BasicTextField(value = value, onValueChange = onChange, singleLine = true,
-        textStyle = typography.s.color(palette.text), cursorBrush = SolidColor(palette.accent),
-        modifier = Modifier.fillMaxWidth().background(palette.background0, RoundedCornerShape(12.dp)).padding(12.dp))
+    val shape = RoundedCornerShape(32.dp)
+    val base = Modifier.fillMaxWidth().heightIn(min = 56.dp).clip(shape)
+    val surface = if (primary) base.background(if (enabled) palette.text else palette.background2)
+        else base.background(palette.glassBrush()).border(1.dp, palette.text.copy(alpha = .09f), shape)
+    val ink = if (!enabled) palette.textDisabled else if (primary) palette.background0 else palette.text
+    Box(surface.clickable(enabled = enabled, role = Role.Button, onClick = onClick)
+        .padding(horizontal = 18.dp, vertical = 14.dp), contentAlignment = Alignment.Center) {
+        BasicText(label, style = typography.s.color(ink).copy(fontWeight = FontWeight.SemiBold, textAlign = TextAlign.Center))
+    }
+}
+
+@Composable
+private fun TogetherField(label: String, value: String, enabled: Boolean, onChange: (String) -> Unit) {
+    val (palette, typography) = LocalAppearance.current
+    val shape = RoundedCornerShape(16.dp)
+    Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        BasicText(label, style = typography.xs.color(palette.textSecondary))
+        BasicTextField(value = value, onValueChange = onChange, enabled = enabled, singleLine = true,
+            textStyle = typography.s.color(palette.text), cursorBrush = SolidColor(palette.accent),
+            modifier = Modifier.fillMaxWidth().clip(shape).background(palette.glassBrush())
+                .border(1.dp, palette.text.copy(alpha = .12f), shape).padding(16.dp))
+    }
+}
+
+private fun togetherStatus(status: String): String = when {
+    status.isBlank() -> "Connecting…"
+    status == "Connected" || status.startsWith("Connecting") || status.startsWith("Reconnecting") -> status
+    status.contains("not found", ignoreCase = true) || status.contains("expired", ignoreCase = true) -> "Room not found or expired. Check the invitation."
+    status.contains("full", ignoreCase = true) -> "This party is full."
+    status.startsWith("Player is starting") -> "Player is starting. Try again."
+    status.startsWith("Connection lost") -> "Connection lost. Join the party again."
+    else -> "Couldn't connect. Check your internet or room code and try again."
 }
 
 private val roomInvite = Regex(
