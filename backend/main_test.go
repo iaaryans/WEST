@@ -416,6 +416,10 @@ func TestLiveBadge(t *testing.T) {
 }
 
 func TestRequestOrigin(t *testing.T) {
+	originalTrustProxy, originalPublicOrigin := config.TrustProxy, config.PublicOrigin
+	t.Cleanup(func() { config.TrustProxy, config.PublicOrigin = originalTrustProxy, originalPublicOrigin })
+	config.TrustProxy = false
+	config.PublicOrigin = ""
 	r := httptest.NewRequest("GET", "http://example.com/invite/ABC123", nil)
 	r.Header.Set("X-Forwarded-Proto", "https")
 
@@ -425,14 +429,12 @@ func TestRequestOrigin(t *testing.T) {
 	}
 
 	config.TrustProxy = true
-	t.Cleanup(func() { config.TrustProxy = false })
 	if got := requestOrigin(r); got != "https://example.com" {
 		t.Errorf("Expected https://example.com, got %s", got)
 	}
 
 	// An explicit public origin wins over request headers.
 	config.PublicOrigin = "https://party.example.com"
-	t.Cleanup(func() { config.PublicOrigin = "" })
 	if got := requestOrigin(r); got != "https://party.example.com" {
 		t.Errorf("Expected https://party.example.com, got %s", got)
 	}
