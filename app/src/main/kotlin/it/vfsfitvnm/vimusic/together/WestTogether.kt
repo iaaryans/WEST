@@ -7,6 +7,7 @@ import android.util.Log
 import androidx.media3.common.MediaItem
 import androidx.media3.common.MediaMetadata
 import androidx.media3.common.Player
+import androidx.media3.common.PlaybackParameters
 import kotlinx.coroutines.*
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -27,7 +28,8 @@ object WestTogether {
                     val host: Boolean = false, val hostOnly: Boolean = false, val track: String = "", val busy: Boolean = false,
                     val capacity: Int = 5, val connectedMembers: Set<String> = emptySet(),
                     val upcoming: List<QueueEntry> = emptyList(), val activity: List<String> = emptyList(),
-                    val latencyMs: Long? = null, val playing: Boolean = false)
+                    val latencyMs: Long? = null, val playing: Boolean = false,
+                    val autoplay: Boolean = false, val buffering: Boolean = false, val adjusting: Boolean = false)
     data class QueueEntry(val index: Int, val id: String, val title: String, val artist: String)
     data class Preview(val code: String, val host: String, val members: Int, val capacity: Int, val full: Boolean)
     suspend fun preview(code: String): Preview = withContext(Dispatchers.IO) {
@@ -51,6 +53,86 @@ object WestTogether {
     private val http = OkHttpClient.Builder().connectTimeout(30, TimeUnit.SECONDS).readTimeout(75, TimeUnit.SECONDS)
         .pingInterval(15, TimeUnit.SECONDS).build()
     private var player: Player? = null
+    private var appContext: Context? = null
+    private var recommend: (suspend (String) -> List<MediaItem>)? = null
+    private var autoplayJob: Job? = null
+    private var autoplayAttemptAt = -60_000L
+    private var endHandledSeq = -1L
+    private var oldParameters = PlaybackParameters.DEFAULT
+    private var lastResumeStamp = 0L
+    private var wasBuffering = false
+    private var recoveryAttempt = false
+    private const val RESUME_MAX_AGE_MS = 120_000L
+
+    private fun saveResume() {
+        val s = session ?: return
+        val now = System.currentTimeMillis()
+        if (now - lastResumeStamp in 0L..5000L) return
+        lastResumeStamp = now
+        appContext?.getSharedPreferences("west_together", Context.MODE_PRIVATE)?.edit()
+            ?.putString("resumeCode", s.code)?.putLong("resumeAt", now)?.apply()
+    }
+
+    private fun clearResume() {
+        appContext?.getSharedPreferences("west_together", Context.MODE_PRIVATE)?.edit()
+            ?.remove("resumeCode")?.remove("resumeAt")?.apply()
+    }
+
+    // Rejoin through the authenticated device identity. Never persist room tokens.
+    // A removed/expired room is not recreated and no new room is started implicitly.
+    fun recover(context: Context) {
+        appContext = context.applicationContext
+        if (active || mutable.value.busy || recoveryAttempt) return
+        recoveryAttempt = true
+        val prefs = context.getSharedPreferences("west_together", Context.MODE_PRIVATE)
+        val code = prefs.getString("resumeCode", null) ?: return
+        val age = System.currentTimeMillis() - prefs.getLong("resumeAt", 0L)
+        val nickname = prefs.getString("nickname", "").orEmpty()
+        if (age !in 0L..RESUME_MAX_AGE_MS || !code.matches(Regex("[A-Z0-9]{6}")) || nickname.isBlank()) {
+            clearResume()
+            return
+        }
+        enter(context, DEFAULT_SERVER, nickname, code)
+    }
+
+    private fun speed(p: Player, value: Float) {
+        if (abs(p.playbackParameters.speed - value) > .004f || p.playbackParameters.pitch != 1f)
+            p.playbackParameters = PlaybackParameters(value, 1f)
+    }
+
+    private fun updateSyncUi(buffering: Boolean, adjusting: Boolean) {
+        if (mutable.value.buffering != buffering || mutable.value.adjusting != adjusting)
+            mutable.value = mutable.value.copy(buffering = buffering, adjusting = adjusting)
+    }
+
+    private fun maybeAutoplay() {
+        val s = session ?: return
+        val r = mutable.value
+        if (!r.host || !r.autoplay || r.status != "Connected" || !clockSynced ||
+            r.upcoming.size > 2 || autoplayJob?.isActive == true ||
+            SystemClock.elapsedRealtime() - autoplayAttemptAt < 20_000L) return
+        val id = playback?.optJSONObject("track")?.optString("videoId") ?: return
+        val provider = recommend ?: return
+        autoplayAttemptAt = SystemClock.elapsedRealtime()
+        autoplayJob = scope.launch {
+            try {
+                val candidates = provider(id)
+                if (session != s || !mutable.value.host || !mutable.value.autoplay ||
+                    mutable.value.status != "Connected" ||
+                    playback?.optJSONObject("track")?.optString("videoId") != id) return@launch
+                val existing = (0 until queue.length()).mapNotNull { queue.optJSONObject(it)?.optString("videoId") }.toSet() + id
+                val batch = candidates.filter { it.mediaId.matches(Regex("[A-Za-z0-9_-]{11}")) && it.mediaId !in existing }
+                    .distinctBy { it.mediaId }.take(8)
+                if (batch.isNotEmpty()) {
+                    val items = JSONArray()
+                    batch.forEach { items.put(it.track().put("fromAutoplay", true)) }
+                    sendControl("queueAdd", JSONObject().put("tracks", items))
+                }
+            } catch (cancel: CancellationException) { throw cancel }
+            catch (failure: Exception) { Log.w("WestTogether", "Party autoplay unavailable", failure) }
+        }
+    }
+
     private var socket: WebSocket? = null
     private var session: Session? = null
     private var generation = 0
@@ -194,7 +276,7 @@ object WestTogether {
                 if (sendControl("seek", JSONObject().put("positionMs", position))) playbackControls++
             }
         }
-        awaitPlayback = basePlayback + playbackControls + queueControls
+        awaitPlayback = basePlayback + playbackControls
         awaitQueue = baseQueue + queueControls
         if (playbackControls == 0 && queueControls == 0) clearPending() else acknowledge()
     }
@@ -203,18 +285,23 @@ object WestTogether {
         (state.optLong("positionMs") + if (state.optBoolean("isPlaying"))
             (SystemClock.elapsedRealtime() + offset - state.optLong("anchorMs")).coerceAtLeast(0L) else 0L).coerceAtLeast(0L)
 
-    fun attach(value: Player) {
+    fun attach(value: Player, suggestions: suspend (String) -> List<MediaItem>) {
+        recommend = suggestions
+        recoveryAttempt = false
         player?.removeListener(listener)
         player = value
         value.addListener(listener)
     }
     fun detach() {
-        leave()
+        saveResume()
+        leave(notify = false, keepResume = true)
         player?.removeListener(listener)
         player = null
+        recommend = null
     }
     fun enter(context: Context, address: String, nickname: String, code: String?, capacity: Int = 5) {
         if (active || mutable.value.busy) return
+        appContext = context.applicationContext
         val base = address.trim().trimEnd('/')
         val url = base.toHttpUrlOrNull()
         if (url == null || !url.isHttps || url.username.isNotEmpty() || url.password.isNotEmpty() ||
@@ -237,6 +324,16 @@ object WestTogether {
                 withTimeoutOrNull(10_000L) { while (player == null && attempt == generation) delay(100) }
                 if (attempt != generation) return@launch
                 if (player == null) error("Player is starting. Try again.")
+                // Warm the free instance with a safe GET rather than retrying
+                // a room-creation POST that might already have succeeded.
+                mutable.value = mutable.value.copy(status = "Getting Together ready…")
+                withContext(Dispatchers.IO) {
+                    http.newCall(Request.Builder().url(base + "/healthz").build()).execute().use {
+                        if (!it.isSuccessful) error("Server is waking up. Try again shortly.")
+                    }
+                }
+                if (attempt != generation) return@launch
+                mutable.value = mutable.value.copy(status = "Connecting…")
                 val body = JSONObject().put("userId", id).put("deviceId", id).put("displayName", nickname.trim().take(40))
                 if (normalized == null) body.put("maxMembers", capacity.coerceIn(2, 10))
                 val endpoint = if (normalized == null) "/api/parties" else "/api/parties/$normalized/join"
@@ -256,6 +353,8 @@ object WestTogether {
                 if (attempt != generation) return@launch
                 val s = Session(base, result.getString("code"), result.getString("token"), result.getJSONObject("you").getString("memberId"))
                 session = s
+                lastResumeStamp = 0L
+                saveResume()
                 playback = null
                 queue = JSONArray()
                 queueSeq = -1L
@@ -273,6 +372,9 @@ object WestTogether {
                 retryDelay = 1000L
                 suppressUntil = 0L
                 lastCorrectionAt = 0L
+                wasBuffering = false
+                autoplayAttemptAt = -60_000L
+                endHandledSeq = -1L
                 disconnectedAt = 0
                 offset = (result.optJSONObject("party")?.optLong("serverMs", System.currentTimeMillis())
                     ?: System.currentTimeMillis()) - SystemClock.elapsedRealtime()
@@ -281,6 +383,8 @@ object WestTogether {
                         it.currentMediaItemIndex, it.currentPosition, it.playWhenReady)
                     oldRepeat = it.repeatMode
                     oldShuffle = it.shuffleModeEnabled
+                    oldParameters = it.playbackParameters
+                    speed(it, 1f)
                     it.repeatMode = Player.REPEAT_MODE_OFF
                     it.shuffleModeEnabled = false
                 }
@@ -293,7 +397,10 @@ object WestTogether {
                 connect(s, attempt)
             } catch (e: CancellationException) { throw e }
             catch (e: Exception) {
-                if (attempt == generation) mutable.value = Room(status = e.message ?: "Connection failed")
+                if (attempt == generation) {
+                    if (session != null) leave(false) else clearResume()
+                    mutable.value = Room(status = e.message ?: "Connection failed")
+                }
             }
         }
     }
@@ -320,6 +427,7 @@ object WestTogether {
                                 player?.let { p -> send(JSONObject().put("type", "report")
                                     .put("positionMs", p.currentPosition).put("isPlaying", p.isPlaying)) }
                                 lastPing = now
+                                saveResume()
                             }
                             reconcile(false)
                         }
@@ -352,6 +460,9 @@ object WestTogether {
         scheduled?.cancel()
         clockSynced = false
         publishJob?.cancel()
+        autoplayJob?.cancel()
+        player?.let { speed(it, 1f) }
+        updateSyncUi(false, false)
         clearPending()
         bestRtt = Long.MAX_VALUE
         mutable.value = mutable.value.copy(status = "Reconnecting…")
@@ -457,14 +568,21 @@ object WestTogether {
             if (index <= current) null else QueueEntry(index, item.optString("videoId"), item.optString("title"), item.optString("artist"))
         } else emptyList()
         mutable.value = mutable.value.copy(track = state.optJSONObject("track")?.optString("title").orEmpty(),
-            playing = state.optBoolean("isPlaying"), upcoming = upcoming)
+            playing = state.optBoolean("isPlaying"), upcoming = upcoming,
+            autoplay = state.optBoolean("autoplayEnabled"))
     }
 
     private fun reconcile(force: Boolean) {
         val p = player ?: return
         val state = playback ?: return
-        if (mutable.value.status != "Connected" || focusLost || SystemClock.elapsedRealtime() < quietUntil) return
-        if (p.playbackSuppressionReason != Player.PLAYBACK_SUPPRESSION_REASON_NONE) return
+        if (mutable.value.status != "Connected" || focusLost || SystemClock.elapsedRealtime() < quietUntil) {
+            speed(p, 1f)
+            return
+        }
+        if (p.playbackSuppressionReason != Player.PLAYBACK_SUPPRESSION_REASON_NONE) {
+            speed(p, 1f)
+            return
+        }
         val track = state.optJSONObject("track")
         if (track == null) {
             if (mutable.value.host && clockSynced && p.currentMediaItem?.mediaId?.matches(Regex("[A-Za-z0-9_-]{11}")) == true) {
@@ -490,15 +608,36 @@ object WestTogether {
         val now = SystemClock.elapsedRealtime()
         val anchorChanged = lastAnchor != state.optLong("anchorMs") || lastPosition != state.optLong("positionMs") ||
             lastTrackId != id || lastPlaying != state.optBoolean("isPlaying")
-        val drift = abs(p.currentPosition - position)
+        val buffering = p.playbackState == Player.STATE_BUFFERING
+        val resumed = wasBuffering && p.playbackState == Player.STATE_READY
+        wasBuffering = buffering
+        val signedDrift = position - p.currentPosition
+        val drift = abs(signedDrift)
+        if (p.currentMediaItem?.mediaId == id && p.playbackState == Player.STATE_ENDED && playing) {
+            speed(p, 1f)
+            updateSyncUi(false, false)
+            if (mutable.value.host && clockSynced) {
+                val seq = state.optLong("seq")
+                if (mutable.value.upcoming.isNotEmpty()) {
+                    if (endHandledSeq != seq) { endHandledSeq = seq; control("next") }
+                } else if (mutable.value.autoplay) {
+                    maybeAutoplay()
+                } else if (endHandledSeq != seq) {
+                    endHandledSeq = seq
+                    control("pause", JSONObject().put("positionMs", p.currentPosition))
+                }
+            }
+            return
+        }
         if (drift <= 1200L || p.playbackState != Player.STATE_READY) driftStrikes = 0
         else if (now - lastCorrectionAt >= 6000L) driftStrikes++
         val seek = p.currentMediaItemIndex != seekIndex ||
             (clockSynced && !locallyPaused && p.playbackState == Player.STATE_READY &&
-                ((anchorChanged && drift > 350L) || driftStrikes >= 2))
+                ((anchorChanged && drift > 800L) || (resumed && drift > 1500L) || driftStrikes >= 2))
         applying = true
         try {
             if (!same || seek) {
+                speed(p, 1f)
                 suppressUntil = now + 450L
                 if (!same) {
                     p.setMediaItems(wanted, seekIndex, position)
@@ -507,7 +646,7 @@ object WestTogether {
                 lastCorrectionAt = now
                 driftStrikes = 0
             }
-            if (!clockSynced && playing) return
+            if (!clockSynced && playing) { updateSyncUi(buffering, true); return }
             val shouldPlayNow = playing && delayMs <= 0
             remoteTransport = shouldPlayNow
             if (p.playWhenReady != shouldPlayNow) {
@@ -525,6 +664,11 @@ object WestTogether {
                     }
                 }
             } else { scheduled?.cancel(); scheduled = null }
+            val adjust = same && !seek && !buffering && clockSynced && shouldPlayNow &&
+                p.playbackState == Player.STATE_READY && drift in 180L..1800L
+            speed(p, if (adjust) (1f + signedDrift.toFloat() / 20_000f).coerceIn(.97f, 1.03f) else 1f)
+            updateSyncUi(buffering, adjust || seek)
+            maybeAutoplay()
             lastAnchor = state.optLong("anchorMs")
             lastPosition = state.optLong("positionMs")
             lastTrackId = id
@@ -549,16 +693,18 @@ object WestTogether {
             if (mutable.value.hostOnly && !mutable.value.host) return
             publishJob?.cancel()
             quietUntil = SystemClock.elapsedRealtime() + 4500L
-            awaitPlayback = (playback?.optLong("seq", 0L) ?: 0L) + 1L
-            awaitQueue = if (action in listOf("queueMove", "queueRemove", "queueClear")) queueSeq + 1L else queueSeq
+            val queueAction = action in listOf("queueMove", "queueRemove", "queueClear")
+            awaitPlayback = (playback?.optLong("seq", 0L) ?: 0L) + if (queueAction) 0L else 1L
+            awaitQueue = if (queueAction) queueSeq + 1L else queueSeq
             if (!sendControl(action, fields)) clearPending()
         } else sendControl(action, fields)
     }
-    fun leave(notify: Boolean = true) {
+    fun leave(notify: Boolean = true, keepResume: Boolean = false) {
+        if (!keepResume) clearResume()
         ++generation
         val s = session
         session = null
-        correction?.cancel(); reconnect?.cancel(); scheduled?.cancel(); publishJob?.cancel()
+        correction?.cancel(); reconnect?.cancel(); scheduled?.cancel(); publishJob?.cancel(); autoplayJob?.cancel()
         clearPending()
         socket?.cancel(); socket = null
         playback = null
@@ -570,6 +716,7 @@ object WestTogether {
             player?.let { p ->
                 p.repeatMode = oldRepeat
                 p.shuffleModeEnabled = oldShuffle
+                p.playbackParameters = oldParameters
                 personalQueue?.let { saved ->
                     if (saved.items.isNotEmpty()) {
                         p.setMediaItems(saved.items, saved.index.coerceIn(saved.items.indices), saved.position.coerceAtLeast(0L))
