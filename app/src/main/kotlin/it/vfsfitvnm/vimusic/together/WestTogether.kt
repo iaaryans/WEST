@@ -70,12 +70,15 @@ object WestTogether {
     private var guestBoundarySeq = -1L
     private var guestBoundaryUntil = 0L
     private var recoveryAttempt = false
-    private const val RESUME_MAX_AGE_MS = 120_000L
+    private var lastFrameAt = 0L
+    private var nextRetryAt = 0L
+    private var prepareFailures = 0
+    private const val RESUME_MAX_AGE_MS = 40_000L
 
     private fun saveResume() {
         val s = session ?: return
         val now = System.currentTimeMillis()
-        if (now - lastResumeStamp in 0L..5000L) return
+        if (now - lastResumeStamp in 0L..15000L) return
         lastResumeStamp = now
         appContext?.getSharedPreferences("west_together", Context.MODE_PRIVATE)?.edit()
             ?.putString("resumeCode", s.code)?.putLong("resumeAt", now)?.apply()
@@ -100,7 +103,10 @@ object WestTogether {
             clearResume()
             return
         }
-        enter(context, DEFAULT_SERVER, nickname, code)
+        // Recovery by code alone could undo a host kick. Require an explicit join
+        // until the backend offers a durable authenticated resume mechanism.
+        clearResume()
+        mutable.value = Room(status = "Previous party disconnected. Join again.")
     }
 
     private fun speed(p: Player, value: Float) {
@@ -213,6 +219,7 @@ object WestTogether {
 
         override fun onPlaybackStateChanged(playbackState: Int) {
             if (!active || applying || mutable.value.status != "Connected") return
+            if (playbackState == Player.STATE_READY) { prepareFailures = 0; nextRetryAt = 0L }
             if (playbackState == Player.STATE_READY || playbackState == Player.STATE_IDLE ||
                 playbackState == Player.STATE_ENDED) scope.launch { yield(); reconcile(true) }
         }
@@ -341,7 +348,7 @@ object WestTogether {
         appContext = context.applicationContext
         val base = address.trim().trimEnd('/')
         val url = base.toHttpUrlOrNull()
-        if (url == null || !url.isHttps || url.username.isNotEmpty() || url.password.isNotEmpty() ||
+        if (base != DEFAULT_SERVER || url == null || !url.isHttps || url.username.isNotEmpty() || url.password.isNotEmpty() ||
             url.encodedPath != "/" || url.query != null || url.fragment != null || nickname.isBlank()) {
             mutable.value = Room(status = "Enter an HTTPS server address and nickname")
             return
@@ -413,6 +420,8 @@ object WestTogether {
                 lastCorrectionAt = 0L
                 wasBuffering = false
                 lastPrepareAt = -30_000L
+                prepareFailures = 0
+                nextRetryAt = 0L
                 lastQueueRequestAt = -30_000L
                 lastClockSampleAt = 0L
                 guestBoundarySeq = -1L
@@ -453,6 +462,7 @@ object WestTogether {
     private fun connect(s: Session, attempt: Int) {
         val request = Request.Builder().url(s.base + "/ws/parties/" + s.code)
             .header("Authorization", "Bearer " + s.token).build()
+        lastFrameAt = SystemClock.elapsedRealtime()
         socket = http.newWebSocket(request, object : WebSocketListener() {
             override fun onOpen(ws: WebSocket, response: Response) {
                 scope.launch {
@@ -467,6 +477,10 @@ object WestTogether {
                         while (isActive) {
                             delay(if (mutable.value.playing || mutable.value.buffering) 600L else 1600L)
                             val now = SystemClock.elapsedRealtime()
+                            if (now - lastFrameAt > 20_000L) {
+                                ws.cancel()
+                                break
+                            }
                             if (now - lastPing >= 5000L) {
                                 send(JSONObject().put("type", "ping").put("clientMs", now))
                                 player?.let { p -> send(JSONObject().put("type", "report")
@@ -482,6 +496,7 @@ object WestTogether {
             override fun onMessage(ws: WebSocket, text: String) {
                 scope.launch {
                     if (generation != attempt || socket != ws) return@launch
+                    lastFrameAt = SystemClock.elapsedRealtime()
                     runCatching { receive(JSONObject(text)) }.onFailure { Log.w("WestTogether", "Invalid party frame", it) }
                 }
             }
@@ -512,6 +527,11 @@ object WestTogether {
         bestRtt = Long.MAX_VALUE
         mutable.value = mutable.value.copy(status = "Reconnecting…")
         if (disconnectedAt == 0L) disconnectedAt = SystemClock.elapsedRealtime()
+        if (SystemClock.elapsedRealtime() - disconnectedAt > 45_000L) {
+            leave(false)
+            mutable.value = Room(status = "Connection lost. Join the party again.")
+            return
+        }
         
         reconnect?.cancel()
         reconnect = scope.launch {
@@ -543,6 +563,7 @@ object WestTogether {
                 retryDelay = 1000L
                 clearPending()
                 val p = frame.getJSONObject("party")
+                queueSeq = -1L
                 updateMembers(p)
                 updateQueue(p.getJSONObject("queue"))
                 playback = p.getJSONObject("playback")
@@ -703,9 +724,23 @@ object WestTogether {
                 speed(p, 1f)
                 suppressUntil = now + 450L
                 if (!same) {
-                    p.setMediaItems(wanted, seekIndex, position)
-                    p.prepare()
-                    lastPrepareAt = now
+                    // Preserve the active media source when only surrounding queue
+                    // entries change. Replace the timeline only if the track differs.
+                    val current = p.currentMediaItemIndex
+                    if (p.currentMediaItem?.mediaId == id && current in 0 until p.mediaItemCount &&
+                        seekIndex in wanted.indices && wanted[seekIndex].mediaId == id) {
+                        if (current + 1 < p.mediaItemCount) p.removeMediaItems(current + 1, p.mediaItemCount)
+                        if (current > 0) p.removeMediaItems(0, current)
+                        if (seekIndex > 0) p.addMediaItems(0, wanted.subList(0, seekIndex))
+                        if (seekIndex + 1 < wanted.size) p.addMediaItems(wanted.subList(seekIndex + 1, wanted.size))
+                        if (drift > 1500L && p.playbackState == Player.STATE_READY) p.seekTo(seekIndex, position)
+                    } else {
+                        p.setMediaItems(wanted, seekIndex, position)
+                        p.prepare()
+                        lastPrepareAt = now
+                        prepareFailures = 0
+                        nextRetryAt = 0L
+                    }
                 } else p.seekTo(seekIndex, position)
                 lastCorrectionAt = now
                 driftStrikes = 0
@@ -715,7 +750,9 @@ object WestTogether {
             remoteTransport = shouldPlayNow
             // IDLE can retain playWhenReady=true after a source failure.
             // Prepare independently of a transport flag change; rate-limit retries.
-            if (playing && p.playbackState == Player.STATE_IDLE && now - lastPrepareAt >= 2500L) {
+            if (playing && p.playbackState == Player.STATE_IDLE && now - lastPrepareAt >= 2500L && now >= nextRetryAt) {
+                prepareFailures = (prepareFailures + 1).coerceAtMost(5)
+                nextRetryAt = now + (1500L * (1L shl prepareFailures)).coerceAtMost(30_000L)
                 lastPrepareAt = now
                 suppressUntil = now + 450L
                 p.prepare()
@@ -778,6 +815,9 @@ object WestTogether {
         clearPending()
         socket?.cancel(); socket = null
         playback = null
+        cachedQueueItems = emptyList()
+        cachedQueueIds = emptyList()
+        queue = JSONArray()
         clockSynced = false
         pendingSeed = false
         suppressUntil = 0L
