@@ -21,12 +21,14 @@ import kotlin.math.abs
 
 /** Server-authoritative rooms. All player access happens on its main looper. */
 object WestTogether {
+    const val DEFAULT_SERVER = "https://west-together.onrender.com"
     data class Room(val code: String = "", val status: String = "", val members: List<Pair<String, String>> = emptyList(),
                     val host: Boolean = false, val hostOnly: Boolean = false, val track: String = "", val busy: Boolean = false)
     private val mutable = MutableStateFlow(Room())
     val room = mutable.asStateFlow()
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
-    private val http = OkHttpClient.Builder().connectTimeout(15, TimeUnit.SECONDS).readTimeout(20, TimeUnit.SECONDS)
+    // Free Render instances may need time to wake before the first response.
+    private val http = OkHttpClient.Builder().connectTimeout(30, TimeUnit.SECONDS).readTimeout(75, TimeUnit.SECONDS)
         .pingInterval(15, TimeUnit.SECONDS).build()
     private var player: Player? = null
     private var socket: WebSocket? = null

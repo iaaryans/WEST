@@ -23,7 +23,9 @@ fun WestTogetherDialog(inviteServer: String? = null, inviteCode: String? = null,
     val context = LocalContext.current
     val prefs = remember { context.getSharedPreferences("west_together", 0) }
     val room by WestTogether.room.collectAsState()
-    var server by remember { mutableStateOf(inviteServer ?: prefs.getString("server", "").orEmpty()) }
+    var server by remember { mutableStateOf(inviteServer ?: prefs.getString("server", "").orEmpty()
+        .ifBlank { WestTogether.DEFAULT_SERVER }) }
+    var showServerSettings by remember { mutableStateOf(inviteServer != null && inviteServer != WestTogether.DEFAULT_SERVER) }
     var nickname by remember { mutableStateOf(prefs.getString("nickname", "").orEmpty()) }
     var code by remember { mutableStateOf(inviteCode.orEmpty()) }
     val (palette, typography) = LocalAppearance.current
@@ -33,7 +35,9 @@ fun WestTogetherDialog(inviteServer: String? = null, inviteCode: String? = null,
             BasicText(if (room.status.isBlank()) "Listen in sync with your friends." else room.status,
                 style = typography.xs.color(palette.textSecondary))
             if (room.code.isBlank()) {
-                TogetherField("Server address (HTTPS)", server) { server = it }
+                DialogTextButton(if (showServerSettings) "Hide server settings" else "Server settings",
+                    onClick = { showServerSettings = !showServerSettings })
+                if (showServerSettings) TogetherField("Server address (HTTPS)", server) { server = it }
                 TogetherField("Your nickname", nickname) { nickname = it }
                 DialogTextButton("Create session", enabled = !room.busy, primary = true,
                     onClick = { WestTogether.enter(context, server, nickname, null) })
