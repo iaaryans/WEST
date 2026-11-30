@@ -15,6 +15,7 @@ import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
+import androidx.compose.ui.ExperimentalComposeUiApi
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
@@ -36,6 +37,7 @@ import it.vfsfitvnm.vimusic.ui.styling.LocalAppearance
 import it.vfsfitvnm.vimusic.ui.styling.glassBrush
 import it.vfsfitvnm.vimusic.utils.color
 
+@OptIn(ExperimentalComposeUiApi::class)
 @Composable
 fun WestTogetherDialog(inviteServer: String? = null, inviteCode: String? = null, onDismiss: () -> Unit) {
     val context = LocalContext.current
