@@ -162,7 +162,13 @@ fun WestTogetherDialog(inviteServer: String? = null, inviteCode: String? = null,
                     Spacer(Modifier.height(18.dp))
                     BasicText("Your party", style = typography.xxl.color(palette.text).copy(fontSize = 28.sp, fontWeight = FontWeight.SemiBold))
                     BasicText(togetherStatus(room.status), Modifier.padding(top = 8.dp), style = typography.xs.color(palette.textSecondary))
-                    room.latencyMs?.takeIf { room.status == "Connected" }?.let { BasicText("Connection · $it ms", style = typography.xs.color(palette.textSecondary)) }
+                    if (room.status == "Connected") BasicText(when {
+                        room.buffering -> "Buffering…"
+                        room.adjusting -> "Sync adjusting…"
+                        room.latencyMs == null -> "Calibrating connection…"
+                        room.latencyMs!! > 600L -> "Connection unstable"
+                        else -> "Connected"
+                    }, style = typography.xs.color(palette.textSecondary))
                     Spacer(Modifier.height(22.dp))
                     TogetherCard {
                         BasicText("ROOM CODE", style = typography.xs.color(palette.textSecondary))
@@ -209,6 +215,9 @@ fun WestTogetherDialog(inviteServer: String? = null, inviteCode: String? = null,
                     TogetherCard {
                         BasicText("Up next", style = typography.m.color(palette.text).copy(fontWeight = FontWeight.SemiBold))
                         val canControl = room.status == "Connected" && (!room.hostOnly || room.host)
+                        if (room.host) TogetherAction(if (room.autoplay) "AutoPlay · On" else "AutoPlay · Off", enabled = canControl) {
+                            WestTogether.control("setAutoplay", org.json.JSONObject().put("enabled", !room.autoplay))
+                        }
                         if (room.upcoming.isEmpty()) BasicText("Add songs from WEST to build your shared queue.",
                             style = typography.xs.color(palette.textSecondary))
                         room.upcoming.forEachIndexed { index, track ->
@@ -326,7 +335,7 @@ private fun TogetherField(label: String, value: String, enabled: Boolean, onChan
 
 private fun togetherStatus(status: String): String = when {
     status.isBlank() -> "Connecting…"
-    status == "Connected" || status.startsWith("Connecting") || status.startsWith("Reconnecting") -> status
+    status == "Connected" || status.startsWith("Connecting") || status.startsWith("Reconnecting") || status.startsWith("Getting Together ready") -> status
     status.contains("not found", ignoreCase = true) || status.contains("expired", ignoreCase = true) -> "Room not found or expired. Check the invitation."
     status.contains("full", ignoreCase = true) -> "This party is full."
     status.startsWith("Player is starting") -> "Player is starting. Try again."
