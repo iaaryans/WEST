@@ -44,6 +44,7 @@ import androidx.media3.common.PlaybackException
 import androidx.media3.common.Player
 import androidx.media3.common.Timeline
 import androidx.media3.database.StandaloneDatabaseProvider
+import androidx.media3.datasource.DataSpec
 import androidx.media3.datasource.DataSource
 import androidx.media3.datasource.DefaultHttpDataSource
 import androidx.media3.datasource.ResolvingDataSource
@@ -133,6 +134,8 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.plus
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
 
 @Suppress("DEPRECATION")
 class PlayerService : InvincibleService(), Player.Listener, PlaybackStatsListener.Callback,
@@ -276,7 +279,7 @@ class PlayerService : InvincibleService(), Player.Listener, PlaybackStatsListene
 
         player.skipSilenceEnabled = preferences.getBoolean(skipSilenceKey, false)
         player.addListener(this)
-        it.vfsfitvnm.vimusic.together.WestTogether.attach(player) { id ->
+        it.vfsfitvnm.vimusic.together.WestTogether.attach(player, ::warmPartyNext) { id ->
             rankedRadioMedia(YouTubeRadio(id, null, null, null).process())
         }
         player.addAnalyticsListener(PlaybackStatsListener(false, this))
@@ -314,6 +317,7 @@ class PlayerService : InvincibleService(), Player.Listener, PlaybackStatsListene
                 .map { it.code.isNotBlank() }.distinctUntilChanged().collectLatest { inParty ->
                 if (destroyed) return@collectLatest
                 updatePartyWakeLock(inParty)
+                player.skipSilenceEnabled = !inParty && preferences.getBoolean(skipSilenceKey, false)
                 if (inParty) {
                     val notice = notification()
                     if (notice != null && !isNotificationStarted) {
@@ -845,7 +849,7 @@ class PlayerService : InvincibleService(), Player.Listener, PlaybackStatsListene
             isInvincibilityEnabledKey -> isInvincibilityEnabled =
                 sharedPreferences.getBoolean(key, isInvincibilityEnabled)
 
-            skipSilenceKey -> player.skipSilenceEnabled = sharedPreferences.getBoolean(key, false)
+            skipSilenceKey -> player.skipSilenceEnabled = !it.vfsfitvnm.vimusic.together.WestTogether.active && sharedPreferences.getBoolean(key, false)
             isShowingThumbnailInLockscreenKey -> {
                 isShowingThumbnailInLockscreen = sharedPreferences.getBoolean(key, true)
                 maybeShowSongCoverInLockScreen()
@@ -969,6 +973,25 @@ class PlayerService : InvincibleService(), Player.Listener, PlaybackStatsListene
                     .setUserAgent("Mozilla/5.0 (Windows NT 10.0; rv:91.0) Gecko/20100101 Firefox/91.0")
             )
         }
+    }
+
+    // Read at most one existing cache chunk via the normal audio resolver.
+    // No extra player/audio output, and no speculative playlist downloads.
+    private suspend fun warmPartyNext(id: String) = withContext(Dispatchers.IO) {
+        val limit = 2L * 1024 * 1024
+        if (destroyed || cache.getCachedLength(id, 0L, limit) >= limit) return@withContext
+        val source = createDataSourceFactory().createDataSource()
+        try {
+            source.open(DataSpec.Builder().setUri(id).setKey(id).setLength(limit).build())
+            val buffer = ByteArray(32 * 1024)
+            var remaining = limit
+            while (remaining > 0 && !destroyed) {
+                currentCoroutineContext().ensureActive()
+                val read = source.read(buffer, 0, minOf(buffer.size.toLong(), remaining).toInt())
+                if (read <= 0) break
+                remaining -= read
+            }
+        } finally { runCatching { source.close() } }
     }
 
     private fun createDataSourceFactory(): DataSource.Factory {

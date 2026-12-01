@@ -890,6 +890,7 @@ func handleWebSocket(w http.ResponseWriter, r *http.Request) {
 
 	p.Lock()
 	p.MarkConnected(member, true)
+	member.CoordinatedStart = false
 	p.Unlock()
 
 	sc := hubInst.Attach(p.Code, member.MemberId, conn)
@@ -950,6 +951,7 @@ func handleSocketFrame(p *party.Party, member *party.Member, sc *hub.SafeConn, f
 
 	switch kind {
 	case protocol.FramePing:
+		member.CoordinatedStart, _ = frame["coordinatedStart"].(bool)
 		_ = sc.WriteJSON(map[string]interface{}{
 			"type":     protocol.FramePong,
 			"clientMs": frame["clientMs"],
@@ -962,9 +964,28 @@ func handleSocketFrame(p *party.Party, member *party.Member, sc *hub.SafeConn, f
 	case protocol.FrameSyncQueue:
 		_ = sc.WriteJSON(queueFrame(p))
 
+	case "ready":
+		seq, ok := frame["seq"].(float64)
+		id, _ := frame["videoId"].(string)
+		if ok && p.Members[member.MemberId] == member && p.Playback.Preparing &&
+			seq == float64(p.Playback.Seq) && p.Playback.Track != nil &&
+			id == p.Playback.Track.VideoId && member.CoordinatedStart {
+			p.Playback.ReadyMembers[member.MemberId] = true
+			allReady := true
+			for _, m := range p.Members {
+				if m.Connected && !p.Playback.ReadyMembers[m.MemberId] { allReady = false; break }
+			}
+			if allReady && p.Playback.FinishPrepare(clock.NowMs()) {
+				hubInst.Broadcast(p.Code, stateFrame(p), "")
+			}
+		}
 	case protocol.FrameReport:
-		// Playhead position report from client for monitoring
-		if posNum, ok := frame["positionMs"].(float64); ok && p.Playback.IsPlaying {
+		// Compare only a valid report for the current song/revision.
+		id, _ := frame["videoId"].(string)
+		seq, seqOK := frame["seq"].(float64)
+		if posNum, ok := frame["positionMs"].(float64); ok && posNum >= 0 &&
+			posNum <= 86400000 && p.Playback.IsPlaying && p.Playback.Track != nil &&
+			id == p.Playback.Track.VideoId && seqOK && seq == float64(p.Playback.Seq) {
 			drift := int64(posNum) - p.Playback.PositionAt(clock.NowMs())
 			if drift > 1500 || drift < -1500 {
 				log.Printf("party %s: %s drifted %dms", p.Code, member.DisplayName, drift)
@@ -985,6 +1006,9 @@ func handleSocketFrame(p *party.Party, member *party.Member, sc *hub.SafeConn, f
 		action, _ := frame["action"].(string)
 		success, errCode, errMsg := applyControl(p, member, action, frame)
 		if success {
+			if p.Playback.IsPlaying && (action == protocol.ActionSetTrack || action == protocol.ActionNext || action == protocol.ActionPrevious) {
+				beginCoordinatedStart(p)
+			}
 			p.Touch()
 			// If queue changed, broadcast queue first
 			if p.Playback.QueueSeq != queueBefore {
@@ -1007,6 +1031,27 @@ func handleSocketFrame(p *party.Party, member *party.Member, sc *hub.SafeConn, f
 	}
 }
 
+// Called under the room lock. Legacy clients keep the original timestamp protocol.
+func beginCoordinatedStart(p *party.Party) {
+	if p.Playback.Track == nil { return }
+	connected := 0
+	for _, m := range p.Members {
+		if !m.Connected { continue }
+		if !m.CoordinatedStart { return }
+		connected++
+	}
+	if connected < 2 { return }
+	p.Playback.BeginPrepare()
+	seq := p.Playback.Seq
+	time.AfterFunc(4*time.Second, func() {
+		p.Lock()
+		defer p.Unlock()
+		if p.Playback.Seq == seq && p.Playback.FinishPrepare(clock.NowMs()) {
+			hubInst.Broadcast(p.Code, stateFrame(p), "")
+		}
+	})
+}
+
 func applyControl(p *party.Party, member *party.Member, action string, frame map[string]interface{}) (bool, string, string) {
 	// Enforced here rather than left to the clients. An app that hides its own
 	// next button is a courtesy; this is what actually stops a listener's
@@ -1018,6 +1063,7 @@ func applyControl(p *party.Party, member *party.Member, action string, frame map
 
 	var posPtr *int64
 	if pos, ok := frame["positionMs"].(float64); ok {
+		if pos < 0 || pos > 86400000 { return false, "invalid_position", "Invalid playback position." }
 		pVal := int64(pos)
 		posPtr = &pVal
 	}

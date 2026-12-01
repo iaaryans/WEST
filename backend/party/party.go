@@ -132,6 +132,20 @@ func (p *PlaybackState) PositionAt(serverMs int64) int64 {
 	return pos
 }
 
+// BeginPrepare freezes the playhead until a revision-scoped ready barrier finishes.
+func (p *PlaybackState) BeginPrepare() {
+	p.Preparing = true
+	p.ReadyMembers = make(map[string]bool)
+	p.IsPlaying = false
+}
+func (p *PlaybackState) FinishPrepare(now int64) bool {
+	if !p.Preparing { return false }
+	p.touch(p.UpdatedBy)
+	p.IsPlaying = true
+	p.AnchorMs = now + 750
+	return true
+}
+
 func (p *PlaybackState) touch(memberId *string) {
 	p.Preparing = false
 	p.ReadyMembers = nil
@@ -503,6 +517,7 @@ type Member struct {
 	Token              string  `json:"-"`
 	IsHost             bool    `json:"isHost"`
 	Connected          bool    `json:"connected"`
+	CoordinatedStart bool `json:"-"`
 	JoinedAtMs         int64   `json:"joinedAtMs"`
 	LastSeenMs         int64   `json:"lastSeenMs"`
 	ControlBudget      float64 `json:"-"`
