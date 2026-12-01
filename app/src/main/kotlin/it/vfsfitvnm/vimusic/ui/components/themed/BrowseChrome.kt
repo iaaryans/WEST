@@ -27,6 +27,7 @@ import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.foundation.*
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.ui.input.pointer.pointerInput
@@ -128,7 +129,7 @@ fun BrowseShell(index: Int, select: (Int) -> Unit, content: @Composable (Int) ->
         )
         Column(mod.graphicsLayer { scaleX = scale; scaleY = scale }
             .clip(CircleShape).background(if (wide) background else androidx.compose.ui.graphics.Color.Transparent)
-            .selectable(selected, role = Role.Tab, onClick = { select(i) }).heightIn(min = 48.dp),
+            .selectable(selected, role = Role.Tab, onClick = { select(i) }).heightIn(min = if (wide) 48.dp else 54.dp),
             horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
             Image(painterResource(listOf(R.drawable.home_outline, R.drawable.sparkles, R.drawable.search, R.drawable.library)[i]), null,
                 Modifier.size(20.dp), colorFilter = ColorFilter.tint(tint))
@@ -165,9 +166,16 @@ fun BrowseShell(index: Int, select: (Int) -> Unit, content: @Composable (Int) ->
             repeat(4) { tab(it, Modifier.fillMaxWidth()) }
         }
         Box(Modifier.weight(1f)) { page() }
-    } else Column(Modifier.fillMaxSize()) {
-        Box(Modifier.weight(1f).clipToBounds()) {
-            CompositionLocalProvider(LocalPlayerAwareWindowInsets provides insets.only(WindowInsetsSides.Horizontal + WindowInsetsSides.Top)) { page() }
+    } else Box(Modifier.fillMaxSize()) {
+        val density = LocalDensity.current
+        var dockHeight by remember { mutableStateOf(60.dp) }
+        val dockGap = 10.dp
+        // The dock overlays the page instead of occupying a full-width layout row.
+        // Scrollable children still receive sufficient bottom content padding,
+        // including the actual dock height, player and system gesture insets.
+        val pageInsets = insets.add(WindowInsets(bottom = dockHeight + dockGap + 6.dp))
+        Box(Modifier.fillMaxSize().clipToBounds()) {
+            CompositionLocalProvider(LocalPlayerAwareWindowInsets provides pageInsets) { page() }
         }
         val reduced = LocalReducedMotion.current
         val currentIndex by rememberUpdatedState(index)
@@ -175,8 +183,11 @@ fun BrowseShell(index: Int, select: (Int) -> Unit, content: @Composable (Int) ->
         var drag by remember { mutableStateOf<Float?>(null) }
         val target = drag ?: index.toFloat()
         val position by animateFloatAsState(target, tween(if (reduced || drag != null) 0 else 250, easing = FastOutSlowInEasing))
-        Row(Modifier.fillMaxWidth().padding(insets.only(WindowInsetsSides.Horizontal + WindowInsetsSides.Bottom).asPaddingValues())
-            .padding(horizontal = 10.dp, vertical = 4.dp).clip(CircleShape)
+        Row(Modifier.align(Alignment.BottomCenter).fillMaxWidth()
+            .padding(insets.only(WindowInsetsSides.Horizontal + WindowInsetsSides.Bottom).asPaddingValues())
+            .padding(start = 14.dp, end = 14.dp, bottom = dockGap)
+            .onSizeChanged { measured -> dockHeight = with(density) { measured.height.toDp() } }
+            .clip(CircleShape)
             .background(palette.dockSurface).border(1.dp, palette.text.copy(alpha = .10f), CircleShape).padding(3.dp)
             .drawBehind {
                 val w = size.width / 4f

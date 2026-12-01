@@ -1,0 +1,3 @@
+Floating capsule-style bottom navigation with scroll-behind content and adaptive spacing above the mini-player and system gesture area.
+Retains existing tabs, dynamic theme and drag selection.
+Improves bottom content padding in advanced search.
