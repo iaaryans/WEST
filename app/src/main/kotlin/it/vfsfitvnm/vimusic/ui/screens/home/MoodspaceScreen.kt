@@ -331,7 +331,7 @@ internal fun MoodspaceScreen(onBack: (() -> Unit)? = null, onBrowseClick: (Strin
                         }
                         ActionLabel("Play all") {
                             songs.firstOrNull()?.let { first ->
-                                binder?.playSmartQueue(first.asMediaItem, songQueue)
+                                binder?.playSmartQueue(first.asMediaItem, songQueue, preserveOrder = true)
                             }
                         }
                     }

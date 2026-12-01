@@ -4,6 +4,8 @@ import android.annotation.SuppressLint
 import androidx.compose.animation.ExperimentalAnimationApi
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
+import it.vfsfitvnm.vimusic.ui.components.themed.browsePageColor
+import it.vfsfitvnm.vimusic.ui.styling.detailSurface
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
@@ -106,6 +108,8 @@ fun ListeningInsightsScreen() {
                 onTopIconButtonClick = pop,
                 tabIndex = tabIndex,
                 onTabChanged = { tabIndex = it },
+                glassBackdrop = true,
+                dragTabs = true,
                 tabColumnContent = { Item ->
                     Item(0, "Overview", R.drawable.west_insights)
                     Item(1, "Songs", R.drawable.musical_notes)
@@ -195,7 +199,7 @@ private fun ListeningOverviewTab(
             .asPaddingValues(),
         verticalArrangement = Arrangement.spacedBy(12.dp),
         modifier = Modifier
-            .background(colorPalette.background0)
+            .background(browsePageColor(colorPalette.background0))
             .fillMaxSize()
     ) {
         item(key = "header", contentType = 0) {
@@ -230,7 +234,7 @@ private fun ListeningOverviewTab(
                     modifier = Modifier.padding(horizontal = 16.dp)
                 ) {
                     Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(22.dp))
-                        .background(colorPalette.background1).padding(16.dp),
+                        .background(colorPalette.detailSurface).padding(16.dp),
                         verticalArrangement = Arrangement.spacedBy(8.dp)) {
                         BasicText("Listening time", style = typography.xs.secondary)
                         BasicText(formatListeningDuration(overview.totalListeningMs), style = typography.xxl.semiBold)
@@ -360,7 +364,7 @@ internal fun EmptyState(title: String, text: String) {
             .fillMaxWidth()
             .padding(horizontal = 24.dp, vertical = 24.dp)
             .clip(RoundedCornerShape(12.dp))
-            .background(colorPalette.background1)
+            .background(colorPalette.detailSurface)
             .padding(all = 24.dp)
     ) {
         BasicText(
@@ -515,7 +519,7 @@ fun DateRangePickerDialog(
             modifier = Modifier
                 .padding(all = 24.dp)
                 .clip(RoundedCornerShape(12.dp))
-                .background(colorPalette.background1)
+                .background(colorPalette.detailSurface)
                 .padding(all = 16.dp)
         ) {
             Row(

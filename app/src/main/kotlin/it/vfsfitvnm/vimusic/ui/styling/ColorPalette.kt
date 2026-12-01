@@ -187,3 +187,11 @@ fun ColorPalette.glassBrush(): Brush = Brush.verticalGradient(listOf(
     lerp(background1, text, if (isDark) .055f else .025f).copy(alpha = if (isDark) .74f else .82f),
     glassSurface
 ))
+
+// Stable, tinted glass for foreground controls. Opaque dock backing prevents
+// scrolling artwork and track labels from showing through interactive text.
+val ColorPalette.dockSurface: Color
+    get() = lerp(background1, background2, .30f).copy(alpha = 1f)
+
+val ColorPalette.detailSurface: Color
+    get() = lerp(background0, background2, .48f).copy(alpha = if (isDark) .88f else .94f)

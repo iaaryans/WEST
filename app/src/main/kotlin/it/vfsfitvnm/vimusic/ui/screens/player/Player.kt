@@ -1,6 +1,14 @@
 package it.vfsfitvnm.vimusic.ui.screens.player
 
 import it.vfsfitvnm.vimusic.ui.styling.glassBrush
+import it.vfsfitvnm.vimusic.ui.styling.dockSurface
+import it.vfsfitvnm.vimusic.ui.styling.detailSurface
+import androidx.compose.foundation.Image
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.graphics.ColorFilter
+import androidx.compose.ui.graphics.Color
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.ui.semantics.Role
 import androidx.compose.animation.EnterTransition
 import androidx.compose.animation.ExitTransition
 
@@ -214,8 +222,11 @@ fun Player(
                     .fillMaxSize()
                     .padding(horizontalBottomPaddingValues)
                     .padding(horizontal = 10.dp, vertical = 4.dp)
-                    .clip(RoundedCornerShape(24.dp))
-                    .graphicsLayer { translationX = if (reduce) 0f else dockSwipe.value }
+                    .graphicsLayer {
+                        translationX = if (reduce) 0f else dockSwipe.value
+                        shape = RoundedCornerShape(24.dp)
+                        clip = true
+                    }
                     .pointerInput(binder.player, reduce) {
                         var swipe = 0f
                         detectHorizontalDragGestures(
@@ -238,8 +249,8 @@ fun Player(
                             }
                         )
                     }
-                    .background(colorPalette.glassBrush())
-                    .border(1.dp, colorPalette.text.copy(alpha = 0.06f), RoundedCornerShape(24.dp))
+                    .background(colorPalette.dockSurface)
+                    .border(1.dp, colorPalette.text.copy(alpha = 0.10f), RoundedCornerShape(24.dp))
                     .drawBehind {
                         val positionAndDuration = positionAndDurationState.value
                         val progress =
@@ -473,7 +484,7 @@ fun Player(
                         .padding(start = 8.dp, top = 8.dp)
                         .size(40.dp)
                         .clip(CircleShape)
-                        .background(colorPalette.background2)
+                        .background(colorPalette.detailSurface)
                         .clickable { layoutState.collapseSoft() },
                     contentAlignment = Alignment.Center
                 ) {
@@ -521,7 +532,7 @@ fun Player(
                         modifier = Modifier
                             .size(40.dp)
                             .clip(CircleShape)
-                            .background(colorPalette.background2)
+                            .background(colorPalette.detailSurface)
                             .clickable { layoutState.collapseSoft() },
                         contentAlignment = Alignment.Center
                     ) {
@@ -532,7 +543,10 @@ fun Player(
                             modifier = Modifier.size(20.dp)
                         )
                     }
-                    Spacer(modifier = Modifier.weight(1f))
+                    Column(Modifier.weight(1f).padding(horizontal = 8.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+                        BasicText("NOW PLAYING", style = typography.xxs.semiBold.copy(color = colorPalette.textSecondary), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        BasicText("WEST", style = typography.s.semiBold.copy(color = colorPalette.text))
+                    }
                     it.vfsfitvnm.vimusic.together.TogetherPlayerPill(togetherRoom, onClick = { showTogether = true })
                 }
 
@@ -543,7 +557,7 @@ fun Player(
                 ) {
                     thumbnailContent(
                         modifier = Modifier
-                            .padding(horizontal = 32.dp, vertical = 8.dp)
+                            .padding(horizontal = 24.dp, vertical = 8.dp)
                     )
                 }
 
@@ -577,12 +591,17 @@ fun Player(
                     modifier = Modifier
                         .align(Alignment.BottomCenter)
                         .fillMaxWidth()
-                        .padding(horizontal = 8.dp)
+                        .padding(horizontal = 10.dp, vertical = 4.dp)
                         .fillMaxHeight()
+                        .clip(RoundedCornerShape(24.dp))
+                        .background(colorPalette.dockSurface)
+                        .border(1.dp, colorPalette.text.copy(alpha = .10f), RoundedCornerShape(24.dp))
                 ) {
-                    ActionLabel("Lyrics") { isShowingLyrics = !isShowingLyrics; isShowingStatsForNerds = false }
-                    ActionLabel("Immersive") { isImmersiveOpen = true }
-                    ActionLabel("Queue", playerBottomSheetState::expandSoft)
+                    PlayerDockAction("Lyrics", R.drawable.text, isShowingLyrics, Modifier.weight(1f)) {
+                        isShowingLyrics = !isShowingLyrics; isShowingStatsForNerds = false
+                    }
+                    PlayerDockAction("Immersive", R.drawable.sparkles, false, Modifier.weight(1f)) { isImmersiveOpen = true }
+                    PlayerDockAction("Queue", R.drawable.playlist, false, Modifier.weight(1f), playerBottomSheetState::expandSoft)
                     IconButton(
                         icon = R.drawable.ellipsis_horizontal,
                         color = colorPalette.text,
@@ -607,7 +626,7 @@ fun Player(
                     )
                 }
             },
-            backgroundColorProvider = { colorPalette.background2 },
+            backgroundColorProvider = { Color.Transparent },
             modifier = Modifier
                 .align(Alignment.BottomCenter)
         )
@@ -651,6 +670,20 @@ private fun PlayerMenu(
         onShowSleepTimer = {},
         onDismiss = onDismiss
     )
+}
+
+@Composable
+private fun PlayerDockAction(label: String, icon: Int, active: Boolean, modifier: Modifier, onClick: () -> Unit) {
+    val (palette, type) = LocalAppearance.current
+    val tint = if (active) palette.accent else palette.text
+    Column(modifier.padding(3.dp).clip(RoundedCornerShape(17.dp))
+        .background(if (active) palette.accent.copy(alpha = .18f) else Color.Transparent)
+        .clickable(role = Role.Button, onClick = onClick)
+        .heightIn(min = 48.dp).padding(vertical = 3.dp),
+        horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
+        Image(painterResource(icon), null, Modifier.size(19.dp), colorFilter = ColorFilter.tint(tint))
+        BasicText(label, style = type.xxs.semiBold.copy(color = tint), maxLines = 1, overflow = TextOverflow.Ellipsis)
+    }
 }
 
 private data class QueueSnapshot(val items: List<MediaItem>, val index: Int, val position: Long, val playing: Boolean)

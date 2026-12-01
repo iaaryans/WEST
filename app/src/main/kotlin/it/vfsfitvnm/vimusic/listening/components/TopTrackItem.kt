@@ -29,6 +29,7 @@ import it.vfsfitvnm.vimusic.listening.domain.formatPlural
 import it.vfsfitvnm.vimusic.ui.styling.Dimensions
 import it.vfsfitvnm.vimusic.ui.styling.LocalAppearance
 import it.vfsfitvnm.vimusic.ui.styling.shimmer
+import it.vfsfitvnm.vimusic.ui.styling.detailSurface
 import it.vfsfitvnm.vimusic.utils.medium
 import it.vfsfitvnm.vimusic.utils.secondary
 import it.vfsfitvnm.vimusic.utils.semiBold
@@ -56,6 +57,8 @@ fun TopTrackItem(
         horizontalArrangement = Arrangement.spacedBy(12.dp),
         modifier = modifier
             .fillMaxWidth()
+            .clip(RoundedCornerShape(14.dp))
+            .background(colorPalette.detailSurface)
             .then(
                 if (onClick != null || onLongClick != null) {
                     Modifier.combinedClickable(
@@ -65,14 +68,14 @@ fun TopTrackItem(
                 } else {
                     Modifier
                 }
-            )
+            ).padding(horizontal = 8.dp, vertical = 6.dp)
     ) {
         BasicText(
             text = rank.toString(),
-            style = typography.m.semiBold,
+            style = typography.s.semiBold.copy(color = colorPalette.accent),
             maxLines = 1,
             overflow = TextOverflow.Clip,
-            modifier = Modifier.width(28.dp)
+            modifier = Modifier.width(24.dp)
         )
 
         Box(

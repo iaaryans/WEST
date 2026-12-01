@@ -22,6 +22,8 @@ import androidx.compose.animation.core.animateDp
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.core.updateTransition
 import androidx.compose.foundation.Image
+import androidx.compose.foundation.border
+import it.vfsfitvnm.vimusic.ui.styling.detailSurface
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -118,7 +120,11 @@ fun Controls(
         horizontalAlignment = Alignment.CenterHorizontally,
         modifier = modifier
             .fillMaxWidth()
-            .padding(horizontal = 28.dp)
+            .padding(horizontal = 16.dp, vertical = 4.dp)
+            .clip(RoundedCornerShape(24.dp))
+            .background(colorPalette.detailSurface)
+            .border(1.dp, colorPalette.text.copy(alpha = .09f), RoundedCornerShape(24.dp))
+            .padding(horizontal = 14.dp, vertical = 8.dp)
     ) {
         Spacer(
             modifier = Modifier
@@ -211,10 +217,10 @@ fun Controls(
                 scrubbingPosition?.let(binder.player::seekTo)
                 scrubbingPosition = null
             },
-            color = colorPalette.text,
-            backgroundColor = colorPalette.text.copy(alpha = 0.16f),
-            barHeight = 2.dp,
-            scrubberRadius = 5.dp,
+            color = colorPalette.accent,
+            backgroundColor = colorPalette.text.copy(alpha = 0.20f),
+            barHeight = 4.dp,
+            scrubberRadius = 6.dp,
             modifier = Modifier.height(24.dp),
             shape = CircleShape
         )
@@ -283,7 +289,7 @@ fun Controls(
             Box(
                 modifier = Modifier
                     .graphicsLayer { scaleX = playPulse.value; scaleY = playPulse.value }
-                    .clip(CircleShape)
+                    .clip(RoundedCornerShape(24.dp))
                     .clickable {
                         if (!reduce) motionScope.launch {
                             playPulse.snapTo(0.87f)
@@ -326,7 +332,7 @@ fun Controls(
                 onClick = binder::skipToNextOrDiscover,
                 modifier = Modifier
                     .weight(1f)
-                    .size(24.dp)
+                    .size(44.dp).padding(10.dp)
             )
 
             IconButton(
@@ -335,7 +341,7 @@ fun Controls(
                 onClick = { trackLoopEnabled = !trackLoopEnabled },
                 modifier = Modifier
                     .weight(1f)
-                    .size(24.dp)
+                    .size(44.dp).padding(10.dp)
             )
         }
 

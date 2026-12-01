@@ -3,6 +3,11 @@ package it.vfsfitvnm.vimusic.listening.presentation
 import android.util.LruCache
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.ui.semantics.Role
+import it.vfsfitvnm.vimusic.ui.styling.detailSurface
+import it.vfsfitvnm.vimusic.ui.styling.dockSurface
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.CircleShape
@@ -100,8 +105,10 @@ internal fun InsightHeader(title: String, actions: @Composable RowScope.() -> Un
     val (palette, type) = LocalAppearance.current
     Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp).heightIn(min = 48.dp),
         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        BasicText(title, style = type.l.semiBold.copy(color = palette.text), maxLines = 1,
-            overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
+        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+            BasicText("YOUR LISTENING", style = type.xxs.semiBold.copy(color = palette.textSecondary))
+            BasicText(title, style = type.xxl.semiBold.copy(color = palette.text), maxLines = 2, overflow = TextOverflow.Ellipsis)
+        }
         actions()
     }
 }
@@ -109,15 +116,16 @@ internal fun InsightHeader(title: String, actions: @Composable RowScope.() -> Un
 @Composable
 internal fun InsightSegments(labels: List<String>, selected: Int, onSelect: (Int) -> Unit, modifier: Modifier = Modifier) {
     val (palette, type) = LocalAppearance.current
-    Row(modifier.fillMaxWidth().clip(RoundedCornerShape(24.dp)).background(palette.background1).padding(3.dp),
+    Row(modifier.fillMaxWidth().clip(RoundedCornerShape(24.dp)).background(palette.dockSurface)
+        .border(1.dp, palette.text.copy(alpha = .10f), RoundedCornerShape(24.dp)).padding(3.dp),
         horizontalArrangement = Arrangement.spacedBy(2.dp)) {
         labels.forEachIndexed { index, label ->
             val active = index == selected
             Box(Modifier.weight(1f).clip(RoundedCornerShape(20.dp))
-                .background(if (active) palette.accent else palette.background1)
-                .clickable { onSelect(index) }.heightIn(min = 44.dp).padding(horizontal = 2.dp),
+                .background(if (active) palette.accent.copy(alpha = .24f) else androidx.compose.ui.graphics.Color.Transparent)
+                .selectable(active, role = Role.Tab, onClick = { onSelect(index) }).heightIn(min = 44.dp).padding(horizontal = 2.dp),
                 contentAlignment = Alignment.Center) {
-                BasicText(label, style = type.xxs.semiBold.copy(color = if (active) palette.onAccent else palette.textSecondary),
+                BasicText(label, style = type.xxs.semiBold.copy(color = if (active) palette.text else palette.textSecondary),
                     maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
         }
@@ -136,13 +144,20 @@ internal fun InsightFeatured(title: String, name: String, detail: String, id: St
                              artist: Boolean = false, song: Boolean = false, onClick: () -> Unit) {
     val (palette, type) = LocalAppearance.current
     Column(Modifier.padding(horizontal = 16.dp, vertical = 8.dp).fillMaxWidth()
-        .clip(RoundedCornerShape(22.dp)).background(palette.background1).clickable(onClick = onClick).padding(16.dp),
+        .clip(RoundedCornerShape(22.dp)).background(palette.detailSurface)
+        .border(1.dp, palette.text.copy(alpha = .12f), RoundedCornerShape(22.dp))
+        .clickable(onClick = onClick).padding(14.dp),
         verticalArrangement = Arrangement.spacedBy(10.dp)) {
-        BasicText(title, style = type.xxs.semiBold.copy(color = palette.accent))
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            BasicText("#1", style = type.l.semiBold.copy(color = palette.accent))
+            BasicText(title, Modifier.weight(1f).padding(start = 10.dp), style = type.xs.semiBold.copy(color = palette.textSecondary))
+            if (song) Image(painterResource(R.drawable.play), "Play ranking",
+                Modifier.size(20.dp), colorFilter = ColorFilter.tint(palette.text))
+        }
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp)) {
-            InsightArtwork(id, url, name, Modifier.size(90.dp), artist, song)
+            InsightArtwork(id, url, name, Modifier.size(76.dp), artist, song)
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                BasicText(name, style = type.l.semiBold, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                BasicText(name, style = type.m.semiBold, maxLines = 2, overflow = TextOverflow.Ellipsis)
                 BasicText(detail, style = type.xs.secondary, maxLines = 3, overflow = TextOverflow.Ellipsis)
             }
         }

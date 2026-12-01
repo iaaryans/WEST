@@ -5,6 +5,10 @@ import it.vfsfitvnm.compose.persist.persist
 import androidx.compose.animation.ExperimentalAnimationApi
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import it.vfsfitvnm.vimusic.ui.components.themed.BrowseBackdrop
+import it.vfsfitvnm.vimusic.ui.components.themed.DetailAction
+import it.vfsfitvnm.vimusic.ui.styling.detailSurface
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -216,29 +220,30 @@ fun SpotifyImportScreen(
 
         host {
             Box(Modifier.fillMaxSize()) {
+                BrowseBackdrop(Modifier.matchParentSize())
+                Box(Modifier.matchParentSize().background(colorPalette.background0.copy(alpha = .34f)))
                 Column(
                     verticalArrangement = Arrangement.spacedBy(14.dp),
                     modifier = Modifier
                         .fillMaxSize()
-                        .background(colorPalette.background0)
-                        .verticalScroll(rememberScrollState())
                         .padding(
                             LocalPlayerAwareWindowInsets.current
                                 .only(WindowInsetsSides.Horizontal + WindowInsetsSides.Vertical)
                                 .asPaddingValues()
                         )
-                        .padding(horizontal = 16.dp, vertical = 16.dp)
+                        .clip(RoundedCornerShape(0.dp))
+                        .verticalScroll(rememberScrollState())
+                        .padding(horizontal = 16.dp, vertical = 12.dp)
                 ) {
                     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        HeaderIconButton(icon = R.drawable.chevron_back, color = colorPalette.text, onClick = pop)
-                        BasicText("Spotify Import", style = typography.l.semiBold, modifier = Modifier.weight(1f))
-                        Image(painterResource(R.drawable.spotify_logo), contentDescription = "Spotify",
-                            modifier = Modifier.size(30.dp))
+                        DetailAction("Back", R.drawable.chevron_back, onClick = pop)
+                        BasicText("Import from Spotify", style = typography.l.semiBold, modifier = Modifier.weight(1f))
                     }
                     if (result == null && draft == null) {
                         Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(20.dp))
-                            .background(colorPalette.background1).padding(18.dp),
+                            .background(colorPalette.detailSurface)
+                            .border(1.dp, colorPalette.text.copy(alpha = .10f), RoundedCornerShape(20.dp)).padding(16.dp),
                             horizontalAlignment = Alignment.CenterHorizontally,
                             verticalArrangement = Arrangement.spacedBy(12.dp)) {
                             Row(verticalAlignment = Alignment.CenterVertically,
@@ -249,8 +254,8 @@ fun SpotifyImportScreen(
                                 Image(painterResource(if (colorPalette.isDark) R.drawable.west_logo_wordmark_dark else R.drawable.west_logo_wordmark_light),
                                     "WEST", Modifier.width(110.dp).height(44.dp), contentScale = ContentScale.Fit)
                             }
-                            BasicText("Your playlists. Now on WEST.", style = typography.m.semiBold)
-                            BasicText("Import a public Spotify playlist. Tracks are matched on YouTube Music.",
+                            BasicText("Bring your playlists over", style = typography.m.semiBold)
+                            BasicText("Paste a public playlist link. WEST matches tracks on YouTube Music.",
                                 style = typography.xs.secondary.copy(textAlign = androidx.compose.ui.text.style.TextAlign.Center))
                         }
                     }
@@ -309,7 +314,7 @@ fun SpotifyImportScreen(
                         if (resetChoices) it.vfsfitvnm.vimusic.ui.components.themed.ConfirmationDialog(
                             text = "Forget all saved song versions?", confirmText = "Reset",
                             onDismiss = { resetChoices = false }, onConfirm = { preferences.edit().clear().apply(); resetChoices = false })
-                        BasicText("Playlist link", style = typography.s.semiBold)
+                        BasicText("01 · Playlist link", style = typography.s.semiBold)
                         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                             Box(Modifier.weight(1f)) {
@@ -339,7 +344,7 @@ fun SpotifyImportScreen(
                                     modifier = Modifier
                                         .fillMaxWidth()
                                         .clip(RoundedCornerShape(12.dp))
-                                        .background(colorPalette.background1)
+                                        .background(colorPalette.detailSurface)
                                         .padding(all = 16.dp)
                                 ) {
                                     if (link.isEmpty()) {
@@ -357,7 +362,7 @@ fun SpotifyImportScreen(
                         )
 
                             }
-                            Box(Modifier.clip(RoundedCornerShape(12.dp)).background(colorPalette.background1)
+                            Box(Modifier.clip(RoundedCornerShape(12.dp)).background(colorPalette.detailSurface)
                                 .clickable(enabled = !working) {
                                     clipboard.getText()?.text?.trim()?.let { link = it; failed = false; status = null }
                                 }.heightIn(min = 48.dp).padding(horizontal = 16.dp),
@@ -370,12 +375,12 @@ fun SpotifyImportScreen(
 
                         var languageExpanded by rememberSaveable { mutableStateOf(false) }
                         Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(18.dp))
-                            .background(colorPalette.background1).padding(12.dp),
+                            .background(colorPalette.detailSurface).padding(12.dp),
                             verticalArrangement = Arrangement.spacedBy(8.dp)) {
                             Row(Modifier.fillMaxWidth().clickable(enabled = !working) { languageExpanded = !languageExpanded }
                                 .heightIn(min = 48.dp), verticalAlignment = Alignment.CenterVertically) {
                                 Column(Modifier.weight(1f)) {
-                                    BasicText("Language preference", style = typography.xs.secondary)
+                                    BasicText("02 · Language preference", style = typography.xs.secondary)
                                     BasicText(selectedLanguage, style = typography.s.semiBold)
                                 }
                                 Image(painterResource(if (languageExpanded) R.drawable.chevron_up else R.drawable.chevron_down),
@@ -415,7 +420,7 @@ fun SpotifyImportScreen(
                                         modifier = Modifier
                                             .fillMaxWidth()
                                             .clip(RoundedCornerShape(8.dp))
-                                            .background(colorPalette.background1)
+                                            .background(colorPalette.detailSurface)
                                             .padding(all = 16.dp)
                                     ) {
                                         if (customLanguageInput.isEmpty()) {
@@ -433,7 +438,7 @@ fun SpotifyImportScreen(
                         val currentStatus = status
                         if (currentStatus != null || working) {
                             Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp))
-                                .background(colorPalette.background1).padding(14.dp),
+                                .background(colorPalette.detailSurface).padding(14.dp),
                                 verticalArrangement = Arrangement.spacedBy(8.dp)) {
                                 BasicText(currentStatus ?: "Importing playlist…",
                                     style = typography.xs.semiBold.copy(color = if (failed) colorPalette.red else colorPalette.text))
@@ -443,7 +448,7 @@ fun SpotifyImportScreen(
                                         Box(Modifier.fillMaxWidth((progressDone.toFloat() / progressTotal).coerceIn(0f, 1f))
                                             .height(6.dp).background(colorPalette.accent))
                                     }
-                                    BasicText("$"+"progressDone of $"+"progressTotal tracks", style = typography.xxs.secondary)
+                                    BasicText("$progressDone of $progressTotal tracks", style = typography.xxs.secondary)
                                 }
                             }
                         }
@@ -489,7 +494,7 @@ private fun ImportSummary(
     Column(
         verticalArrangement = Arrangement.spacedBy(12.dp),
         modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(20.dp))
-            .background(colorPalette.background1).padding(16.dp)
+            .background(colorPalette.detailSurface).padding(16.dp)
     ) {
         Image(painterResource(R.drawable.checkmark), "Import complete", Modifier.size(30.dp),
             colorFilter = ColorFilter.tint(colorPalette.accent))
@@ -515,7 +520,7 @@ private fun ImportSummary(
                     .fillMaxWidth()
                     .heightIn(max = 240.dp)
                     .clip(RoundedCornerShape(8.dp))
-                    .background(colorPalette.background1)
+                    .background(colorPalette.detailSurface)
                     .verticalScroll(rememberScrollState())
                     .padding(horizontal = 12.dp, vertical = 10.dp)
             ) {

@@ -166,6 +166,7 @@ class PlayerService : InvincibleService(), Player.Listener, PlaybackStatsListene
 
     private var radio: YouTubeRadio? = null
     private var radioGeneration = 0L
+    private val earlySkipIds = LinkedHashSet<String>()
     private var pendingSmartSkipGeneration: Long? = null
     private var radioRefillJob: Job? = null
 
@@ -564,7 +565,10 @@ class PlayerService : InvincibleService(), Player.Listener, PlaybackStatsListene
                 artistAffinity = artistAffinity,
                 mutedSongs = IntelligencePreferences.less(preferences),
                 boostedSongs = IntelligencePreferences.more(preferences),
-                discoveryPercent = IntelligencePreferences.discovery(preferences)
+                discoveryPercent = IntelligencePreferences.discovery(preferences),
+                style = preferences.getString(SmartQueueRanker.STYLE_KEY, SmartQueueRanker.DEFAULT_STYLE)
+                    ?: SmartQueueRanker.DEFAULT_STYLE,
+                skippedSongs = earlySkipIds.toSet()
             )
             fun MediaItem.track() = SmartQueueRanker.Track(
                 id = mediaId,
@@ -1150,8 +1154,8 @@ class PlayerService : InvincibleService(), Player.Listener, PlaybackStatsListene
             internal set
 
         /**
-         * A search tap starts a real queue immediately, ahead of any network request.
-         * User-selected result remains first; already-loaded results follow in order.
+         * A single song starts immediately. Only seed-related tracks or an
+         * explicit collection are preloaded ahead of radio recommendations.
          */
         fun skipToNextOrDiscover() {
             if (it.vfsfitvnm.vimusic.together.WestTogether.active) {
@@ -1159,6 +1163,14 @@ class PlayerService : InvincibleService(), Player.Listener, PlaybackStatsListene
                 return
             }
             if (player.mediaItemCount > 1 && player.hasNextMediaItem()) {
+                // Record explicit early Next actions, not pauses or buffering.
+                if (player.currentPosition in 0L..15_000L && player.duration > 30_000L) {
+                    player.currentMediaItem?.mediaId?.let { id ->
+                        earlySkipIds.remove(id)
+                        earlySkipIds.add(id)
+                        if (earlySkipIds.size > 80) earlySkipIds.remove(earlySkipIds.first())
+                    }
+                }
                 pendingSmartSkipGeneration = null
                 player.forceSeekToNext()
                 return
@@ -1181,13 +1193,17 @@ class PlayerService : InvincibleService(), Player.Listener, PlaybackStatsListene
             pendingSmartSkipGeneration = radioGeneration
         }
 
-        fun playSmartQueue(selected: MediaItem, results: List<MediaItem> = emptyList()) {
+        fun playSmartQueue(selected: MediaItem, results: List<MediaItem> = emptyList(), preserveOrder: Boolean = false) {
             stopRadio()
-            val options = SmartQueueRanker.searchQueue(
-                selected = SmartQueueRanker.Track(selected.mediaId),
-                visible = results.map { SmartQueueRanker.Track(it.mediaId) }
+            val smartContinue = preferences.getBoolean(smartContinueEnabledKey, true)
+            fun MediaItem.queueTrack() = SmartQueueRanker.Track(
+                mediaId, mediaMetadata.title?.toString().orEmpty(), mediaMetadata.artist?.toString().orEmpty()
             )
-            val byId = (listOf(selected) + results).associateBy { it.mediaId }
+            val seed = selected.queueTrack()
+            val visible = results.map { it.queueTrack() }
+            val options = if (preserveOrder || !smartContinue) SmartQueueRanker.searchQueue(seed, visible)
+                else SmartQueueRanker.seedQueue(seed, visible)
+            val byId = (results + selected).associateBy { it.mediaId }
             val media = options.mapNotNull { byId[it.id] }
             if (media.isEmpty()) return
             player.forcePlayFromBeginning(media)

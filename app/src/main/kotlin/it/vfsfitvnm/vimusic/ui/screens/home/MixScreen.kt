@@ -1,5 +1,12 @@
 package it.vfsfitvnm.vimusic.ui.screens.home
 
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.Alignment
+import it.vfsfitvnm.vimusic.ui.components.themed.BrowseBackdrop
+import it.vfsfitvnm.vimusic.ui.components.themed.DetailAction
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.background
@@ -13,6 +20,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import it.vfsfitvnm.compose.routing.Route0
 import it.vfsfitvnm.vimusic.*
+import it.vfsfitvnm.vimusic.R
 import it.vfsfitvnm.vimusic.models.*
 import it.vfsfitvnm.vimusic.ui.components.themed.SecondaryTextButton
 import it.vfsfitvnm.vimusic.ui.components.themed.TextFieldDialog
@@ -79,11 +87,15 @@ internal fun MixScreen(onBack: () -> Unit) {
         }
     }, initialTextInput = "Timed mix · " + minutes + " min", isTextInputValid = { it.isNotBlank() })
     androidx.activity.compose.BackHandler(enabled = picker) { picker = false }
-    LazyColumn(Modifier.fillMaxSize().background(palette.background0).padding(LocalPlayerAwareWindowInsets.current.asPaddingValues()),
+    Box(Modifier.fillMaxSize()) {
+    BrowseBackdrop(Modifier.matchParentSize())
+    Box(Modifier.matchParentSize().background(palette.background0.copy(alpha = .34f)))
+    LazyColumn(Modifier.fillMaxSize().padding(LocalPlayerAwareWindowInsets.current.asPaddingValues()).clip(RoundedCornerShape(0.dp)),
         contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
         item {
-            ActionLabel("Back") { if (picker) picker = false else onBack() }
-            BasicText(if (picker) "Choose final song" else "Timed mix", style = type.xxl.semiBold)
+            DetailAction("Back", R.drawable.chevron_back, onClick = { if (picker) picker = false else onBack() })
+            BasicText(if (picker) "Choose final song" else "Timed mix", Modifier.padding(top = 10.dp), style = type.xxl.semiBold)
+            BasicText(if (picker) "Choose how your mix ends." else "Your music, fitted to your time.", style = type.xs.secondary)
         }
         if (picker) {
             item {
@@ -101,6 +113,10 @@ internal fun MixScreen(onBack: () -> Unit) {
             item { BasicText(if (library == null) "Loading library…" else "Play songs or add a playlist with track durations to build a mix.", style = type.s.secondary) }
         } else {
             item {
+                Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(20.dp)).background(palette.detailSurface)
+                    .border(1.dp, palette.text.copy(alpha = .10f), RoundedCornerShape(20.dp)).padding(14.dp),
+                    verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                BasicText("Build your mix", style = type.m.semiBold)
                 Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                     listOf("All songs", "Favorites", "Less played").forEach { choice ->
                         SecondaryTextButton(if (source == choice) "✓ " + choice else choice, onClick = {
@@ -108,8 +124,23 @@ internal fun MixScreen(onBack: () -> Unit) {
                         })
                     }
                 }
-                ActionLabel("Time available · " + minutes + " min") { dialog = "time" }
-                ActionLabel("Final song · " + (songs.find { it.id == ending }?.title ?: "Any")) { filter = ""; picker = true }
+                Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(palette.dockSurface)
+                    .clickable { dialog = "time" }.padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Column(Modifier.weight(1f)) {
+                        BasicText("Time available", style = type.xxs.secondary)
+                        BasicText("$minutes min", style = type.l.semiBold)
+                    }
+                    BasicText("Edit", style = type.xs.semiBold.copy(color = palette.accent))
+                }
+                Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(palette.dockSurface)
+                    .clickable { filter = ""; picker = true }.padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Column(Modifier.weight(1f)) {
+                        BasicText("Final song", style = type.xxs.secondary)
+                        BasicText(songs.find { it.id == ending }?.title ?: "Any", style = type.s.semiBold, maxLines = 2)
+                    }
+                    BasicText("Choose", style = type.xs.semiBold.copy(color = palette.accent))
+                }
+                }
             }
             if (pool.isEmpty()) item { BasicText("No tracks in this selection yet.", style = type.s.secondary) }
             if (mix.isNotEmpty()) {
@@ -118,9 +149,16 @@ internal fun MixScreen(onBack: () -> Unit) {
                 fun clock(n: Int) = "%d:%02d".format(n / 60, n % 60)
                 item {
                     val delta = when { diff == 0 -> "On target"; diff > 0 -> clock(diff) + " over"; else -> clock(abs(diff)) + " under" }
-                    BasicText(mix.size.toString() + " tracks · " + clock(length) + " · " + delta, style = type.s.semiBold)
-                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                        SecondaryTextButton("Play mix", enabled = binder != null, onClick = {
+                    Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(20.dp)).background(palette.detailSurface)
+                        .border(1.dp, palette.text.copy(alpha = .10f), RoundedCornerShape(20.dp)).padding(14.dp),
+                        verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    BasicText(clock(length), style = type.xxl.semiBold)
+                    BasicText("${mix.size} tracks · $delta", style = type.xs.secondary)
+                    Box(Modifier.fillMaxWidth().height(5.dp).clip(RoundedCornerShape(8.dp)).background(palette.background2)) {
+                        Box(Modifier.fillMaxWidth((length.toFloat() / (minutes * 60)).coerceIn(0f, 1f)).height(5.dp).background(palette.accent))
+                    }
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        DetailAction("Play", R.drawable.play, primary = true, enabled = binder != null, onClick = {
                             binder?.stopRadio()
                             binder?.player?.apply {
                                 shuffleModeEnabled = false
@@ -133,6 +171,7 @@ internal fun MixScreen(onBack: () -> Unit) {
                         SecondaryTextButton("Remix", onClick = { seed++; status = "" })
                     }
                     if (status.isNotEmpty()) BasicText(status, style = type.xs.secondary)
+                    }
                 }
                 items(mix, key = { it.id }) { song ->
                     val size = Dimensions.thumbnails.song
@@ -141,4 +180,5 @@ internal fun MixScreen(onBack: () -> Unit) {
             }
         }
     }
+}
 }

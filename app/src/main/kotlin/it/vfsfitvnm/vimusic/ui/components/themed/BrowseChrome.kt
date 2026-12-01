@@ -1,6 +1,8 @@
 package it.vfsfitvnm.vimusic.ui.components.themed
 
 import it.vfsfitvnm.vimusic.ui.styling.glassSurface
+import it.vfsfitvnm.vimusic.ui.styling.dockSurface
+import androidx.compose.ui.draw.clipToBounds
 import android.os.Build
 import androidx.compose.ui.draw.blur
 import androidx.compose.ui.draw.alpha
@@ -164,7 +166,7 @@ fun BrowseShell(index: Int, select: (Int) -> Unit, content: @Composable (Int) ->
         }
         Box(Modifier.weight(1f)) { page() }
     } else Column(Modifier.fillMaxSize()) {
-        Box(Modifier.weight(1f)) {
+        Box(Modifier.weight(1f).clipToBounds()) {
             CompositionLocalProvider(LocalPlayerAwareWindowInsets provides insets.only(WindowInsetsSides.Horizontal + WindowInsetsSides.Top)) { page() }
         }
         val reduced = LocalReducedMotion.current
@@ -175,7 +177,7 @@ fun BrowseShell(index: Int, select: (Int) -> Unit, content: @Composable (Int) ->
         val position by animateFloatAsState(target, tween(if (reduced || drag != null) 0 else 250, easing = FastOutSlowInEasing))
         Row(Modifier.fillMaxWidth().padding(insets.only(WindowInsetsSides.Horizontal + WindowInsetsSides.Bottom).asPaddingValues())
             .padding(horizontal = 10.dp, vertical = 4.dp).clip(CircleShape)
-            .background(palette.glassSurface).padding(3.dp)
+            .background(palette.dockSurface).border(1.dp, palette.text.copy(alpha = .10f), CircleShape).padding(3.dp)
             .drawBehind {
                 val w = size.width / 4f
                 drawRoundRect(palette.accent.copy(alpha = .19f), Offset(w * position, 0f),

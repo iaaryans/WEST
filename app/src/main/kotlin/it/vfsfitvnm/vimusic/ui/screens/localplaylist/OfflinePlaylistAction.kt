@@ -4,7 +4,8 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.background
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.ui.draw.clip
-import it.vfsfitvnm.vimusic.ui.styling.glassSurface
+import it.vfsfitvnm.vimusic.ui.styling.detailSurface
+import androidx.compose.foundation.border
 import it.vfsfitvnm.vimusic.ui.components.themed.DetailAction
 import it.vfsfitvnm.vimusic.R
 import androidx.compose.foundation.text.BasicText
@@ -41,7 +42,8 @@ internal fun OfflinePlaylistAction(id: Long, onPlay: (List<Song>) -> Unit) {
     val duration = if (durations.isNotEmpty() && durations.all { it > 0 }) " · " + durations.sumOf { it.toLong() } / 60 + " min" else ""
     val (palette, type) = LocalAppearance.current
     Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 6.dp)
-        .clip(RoundedCornerShape(16.dp)).background(palette.glassSurface).padding(12.dp),
+        .clip(RoundedCornerShape(16.dp)).background(palette.detailSurface)
+        .border(1.dp, palette.text.copy(alpha = .09f), RoundedCornerShape(16.dp)).padding(12.dp),
         verticalArrangement = Arrangement.spacedBy(8.dp)) {
         BasicText("${playable.size} of ${tracks.size} ready offline$duration", style = type.xs.copy(color = palette.text))
         if (playable.isNotEmpty()) DetailAction("Play offline", R.drawable.download, onClick = {
