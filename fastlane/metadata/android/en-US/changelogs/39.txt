@@ -1,0 +1,3 @@
+Refined rounded bottom navigation and mini-player surfaces to prevent content bleed-through.
+Improved internal music page contrast and reserved mini-player space.
+Redesigned Timed Mix and Spotify Import with consistent WEST glass styling.

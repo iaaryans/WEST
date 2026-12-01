@@ -27,6 +27,8 @@ import coil.compose.AsyncImage
 import it.vfsfitvnm.vimusic.LocalPlayerAwareWindowInsets
 import it.vfsfitvnm.vimusic.ui.styling.LocalAppearance
 import it.vfsfitvnm.vimusic.ui.styling.glassSurface
+import it.vfsfitvnm.vimusic.ui.styling.detailSurface
+import androidx.compose.ui.draw.clipToBounds
 import it.vfsfitvnm.vimusic.utils.bold
 import it.vfsfitvnm.vimusic.utils.semiBold
 
@@ -45,17 +47,18 @@ internal fun MediaDetailScaffold(
     val insets = LocalPlayerAwareWindowInsets.current
     Box(Modifier.fillMaxSize()) {
         BrowseBackdrop(Modifier.matchParentSize())
+        Box(Modifier.matchParentSize().background(palette.background0.copy(alpha = if (palette.isDark) .34f else .44f)))
         CompositionLocalProvider(LocalBrowseBackdrop provides true, LocalMediaDetail provides true) {
             Column(Modifier.fillMaxSize().padding(insets.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal).asPaddingValues())) {
                 Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 4.dp),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Box(Modifier.size(48.dp).clip(CircleShape).background(palette.glassSurface)
+                    Box(Modifier.size(48.dp).clip(CircleShape).background(palette.detailSurface)
                         .clickable(role = Role.Button, onClick = onTopIconButtonClick), contentAlignment = Alignment.Center) {
                         Image(painterResource(topIconButtonId), "Back", Modifier.size(22.dp), colorFilter = ColorFilter.tint(palette.text))
                     }
                     if (tabs.size > 1) {
-                        Row(Modifier.weight(1f).clip(RoundedCornerShape(24.dp)).background(palette.glassSurface)
+                        Row(Modifier.weight(1f).clip(RoundedCornerShape(24.dp)).background(palette.detailSurface)
                             .horizontalScroll(rememberScrollState()).padding(3.dp),
                             horizontalArrangement = Arrangement.spacedBy(4.dp),
                             verticalAlignment = Alignment.CenterVertically) {
@@ -71,8 +74,8 @@ internal fun MediaDetailScaffold(
                         }
                     }
                 }
-                Box(Modifier.weight(1f).fillMaxWidth()) {
-                    CompositionLocalProvider(LocalPlayerAwareWindowInsets provides insets.only(WindowInsetsSides.Bottom)) {
+                Box(Modifier.weight(1f).fillMaxWidth().padding(insets.only(WindowInsetsSides.Bottom).asPaddingValues()).clipToBounds()) {
+                    CompositionLocalProvider(LocalPlayerAwareWindowInsets provides insets.only(WindowInsetsSides.Top).only(WindowInsetsSides.Bottom)) {
                         key(tabIndex) { content(tabIndex) }
                     }
                 }
@@ -92,7 +95,7 @@ internal fun MediaDetailHeader(
     val (palette, type) = LocalAppearance.current
     val shape = RoundedCornerShape(20.dp)
     Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp)
-        .clip(shape).background(palette.glassSurface).border(1.dp, palette.text.copy(alpha = .09f), shape)
+        .clip(shape).background(palette.detailSurface).border(1.dp, palette.text.copy(alpha = .09f), shape)
         .padding(12.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
             if (icon != null) Box(Modifier.size(64.dp).clip(RoundedCornerShape(14.dp))
@@ -123,7 +126,7 @@ internal fun DetailAction(
     val (palette, type) = LocalAppearance.current
     val tint = if (enabled) palette.text else palette.textDisabled
     Row(Modifier.clip(RoundedCornerShape(14.dp))
-        .background(if (primary && enabled) palette.accent.copy(alpha = .24f) else palette.glassSurface)
+        .background(if (primary && enabled) palette.accent.copy(alpha = .24f) else palette.detailSurface)
         .clickable(enabled = enabled, role = Role.Button, onClick = onClick)
         .heightIn(min = 48.dp).widthIn(min = 48.dp).padding(horizontal = 10.dp),
         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(5.dp, Alignment.CenterHorizontally)) {
@@ -136,7 +139,7 @@ internal fun DetailAction(
 internal fun DetailEmptyState(title: String, message: String) {
     val (palette, type) = LocalAppearance.current
     Column(Modifier.fillMaxWidth().padding(16.dp).clip(RoundedCornerShape(18.dp))
-        .background(palette.glassSurface).padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        .background(palette.detailSurface).padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
         BasicText(title, style = type.s.semiBold.copy(color = palette.text))
         BasicText(message, style = type.xs.copy(color = palette.textSecondary))
     }

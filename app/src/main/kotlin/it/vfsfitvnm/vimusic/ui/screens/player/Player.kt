@@ -1,6 +1,7 @@
 package it.vfsfitvnm.vimusic.ui.screens.player
 
 import it.vfsfitvnm.vimusic.ui.styling.glassBrush
+import it.vfsfitvnm.vimusic.ui.styling.dockSurface
 import androidx.compose.animation.EnterTransition
 import androidx.compose.animation.ExitTransition
 
@@ -214,8 +215,11 @@ fun Player(
                     .fillMaxSize()
                     .padding(horizontalBottomPaddingValues)
                     .padding(horizontal = 10.dp, vertical = 4.dp)
-                    .clip(RoundedCornerShape(24.dp))
-                    .graphicsLayer { translationX = if (reduce) 0f else dockSwipe.value }
+                    .graphicsLayer {
+                        translationX = if (reduce) 0f else dockSwipe.value
+                        shape = RoundedCornerShape(24.dp)
+                        clip = true
+                    }
                     .pointerInput(binder.player, reduce) {
                         var swipe = 0f
                         detectHorizontalDragGestures(
@@ -238,8 +242,8 @@ fun Player(
                             }
                         )
                     }
-                    .background(colorPalette.glassBrush())
-                    .border(1.dp, colorPalette.text.copy(alpha = 0.06f), RoundedCornerShape(24.dp))
+                    .background(colorPalette.dockSurface)
+                    .border(1.dp, colorPalette.text.copy(alpha = 0.10f), RoundedCornerShape(24.dp))
                     .drawBehind {
                         val positionAndDuration = positionAndDurationState.value
                         val progress =
