@@ -9,6 +9,8 @@ import androidx.compose.ui.window.Dialog
 import androidx.compose.animation.ExperimentalAnimationApi
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
+import it.vfsfitvnm.vimusic.ui.components.themed.browsePageColor
+import it.vfsfitvnm.vimusic.ui.styling.detailSurface
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -108,7 +110,7 @@ fun WestWrappedScreen() {
 
     Box(
         modifier = Modifier
-            .background(colorPalette.background0)
+            .background(browsePageColor(colorPalette.background0))
             .fillMaxSize()
     ) {
         LazyColumn(

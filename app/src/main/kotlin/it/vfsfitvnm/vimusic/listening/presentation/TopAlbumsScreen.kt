@@ -3,6 +3,8 @@ package it.vfsfitvnm.vimusic.listening.presentation
 import androidx.compose.animation.ExperimentalAnimationApi
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
+import it.vfsfitvnm.vimusic.ui.components.themed.browsePageColor
+import it.vfsfitvnm.vimusic.ui.styling.detailSurface
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.aspectRatio
@@ -82,7 +84,7 @@ fun TopAlbumsScreen(
             .only(WindowInsetsSides.Vertical + WindowInsetsSides.End)
             .asPaddingValues(),
         modifier = Modifier
-            .background(colorPalette.background0)
+            .background(browsePageColor(colorPalette.background0))
             .fillMaxSize()
     ) {
         item(key = "header", contentType = 0) {
@@ -108,7 +110,7 @@ fun TopAlbumsScreen(
                     horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                     pair.forEachIndexed { offset, entry ->
                         Column(Modifier.weight(1f).clip(RoundedCornerShape(16.dp))
-                            .background(colorPalette.background1).clickable { onAlbumClick(entry.albumId) }.padding(8.dp),
+                            .background(colorPalette.detailSurface).clickable { onAlbumClick(entry.albumId) }.padding(8.dp),
                             verticalArrangement = Arrangement.spacedBy(6.dp)) {
                             InsightArtwork(entry.albumId, entry.thumbnailUrl, entry.title ?: entry.albumId,
                                 Modifier.fillMaxWidth().aspectRatio(1f))

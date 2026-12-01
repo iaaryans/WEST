@@ -3,6 +3,8 @@ package it.vfsfitvnm.vimusic.listening.presentation
 import androidx.compose.animation.ExperimentalAnimationApi
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
+import it.vfsfitvnm.vimusic.ui.components.themed.browsePageColor
+import it.vfsfitvnm.vimusic.ui.styling.detailSurface
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.WindowInsetsSides
@@ -62,7 +64,7 @@ fun TopArtistsScreen(
             .only(WindowInsetsSides.Vertical + WindowInsetsSides.End)
             .asPaddingValues(),
         modifier = Modifier
-            .background(colorPalette.background0)
+            .background(browsePageColor(colorPalette.background0))
             .fillMaxSize()
     ) {
         item(key = "header", contentType = 0) {

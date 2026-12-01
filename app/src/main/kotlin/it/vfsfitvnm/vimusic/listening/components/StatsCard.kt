@@ -3,6 +3,8 @@ package it.vfsfitvnm.vimusic.listening.components
 import androidx.annotation.DrawableRes
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import it.vfsfitvnm.vimusic.ui.styling.detailSurface
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -43,7 +45,8 @@ fun StatsCard(
         modifier = modifier
             .heightIn(min = 84.dp)
             .clip(RoundedCornerShape(18.dp))
-            .background(colorPalette.background1)
+            .background(colorPalette.detailSurface)
+            .border(1.dp, colorPalette.text.copy(alpha = .09f), RoundedCornerShape(18.dp))
             .padding(all = 14.dp)
     ) {
         Row(

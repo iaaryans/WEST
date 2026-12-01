@@ -3,6 +3,8 @@ package it.vfsfitvnm.vimusic.listening.presentation
 import androidx.compose.animation.ExperimentalAnimationApi
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
+import it.vfsfitvnm.vimusic.ui.components.themed.browsePageColor
+import it.vfsfitvnm.vimusic.ui.styling.detailSurface
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -112,7 +114,7 @@ fun ListeningCalendarScreen() {
             .asPaddingValues(),
         verticalArrangement = Arrangement.spacedBy(16.dp),
         modifier = Modifier
-            .background(colorPalette.background0)
+            .background(browsePageColor(colorPalette.background0))
             .fillMaxSize()
     ) {
         item(key = "header", contentType = 0) {
@@ -152,7 +154,7 @@ fun ListeningCalendarScreen() {
             Column(
                 verticalArrangement = Arrangement.spacedBy(10.dp),
                 modifier = Modifier.padding(horizontal = 16.dp).fillMaxWidth()
-                    .clip(RoundedCornerShape(18.dp)).background(colorPalette.background1).padding(12.dp)
+                    .clip(RoundedCornerShape(18.dp)).background(colorPalette.detailSurface).padding(12.dp)
             ) {
                 CalendarHeatmap(
                     yearMonth = yearMonth,
@@ -177,7 +179,7 @@ fun ListeningCalendarScreen() {
                 verticalArrangement = Arrangement.spacedBy(10.dp),
                 modifier = Modifier.padding(horizontal = 16.dp)
                     .fillMaxWidth().clip(RoundedCornerShape(18.dp))
-                    .background(colorPalette.background1).padding(12.dp)
+                    .background(colorPalette.detailSurface).padding(12.dp)
             ) {
                 SectionTitle("Most active days")
                 InsightSegments(listOf("This month", "All time"), activeRange, { activeRange = it })
@@ -206,7 +208,7 @@ private fun MostActiveDayRow(day: MostActiveDay) {
             modifier = Modifier
                 .width(44.dp)
                 .clip(RoundedCornerShape(8.dp))
-                .background(colorPalette.background1)
+                .background(colorPalette.detailSurface)
                 .padding(vertical = 6.dp)
         ) {
             BasicText(
@@ -241,7 +243,7 @@ private fun WeekdayBars(weekdays: List<WeekdayListening>) {
         modifier = Modifier
             .fillMaxWidth()
             .clip(RoundedCornerShape(12.dp))
-            .background(colorPalette.background1)
+            .background(colorPalette.detailSurface)
             .padding(all = 14.dp)
     ) {
         weekdays.forEach { weekday ->

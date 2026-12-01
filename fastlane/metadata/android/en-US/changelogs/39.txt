@@ -2,3 +2,4 @@ Refined rounded bottom navigation and mini-player surfaces to prevent content bl
 Improved internal music page contrast and reserved mini-player space.
 Redesigned Timed Mix and Spotify Import with consistent WEST glass styling.
 Improved Smart Queue relevance, same-artist search buffering, early-skip penalties and Similar/Balanced/Discover controls for future recommendations.
+Redesigned Now Playing controls and rounded action dock; refreshed all Listening Insights tabs with glass surfaces and draggable bottom navigation.
