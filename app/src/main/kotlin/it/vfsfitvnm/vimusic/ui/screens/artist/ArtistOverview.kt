@@ -3,6 +3,7 @@ package it.vfsfitvnm.vimusic.ui.screens.artist
 import androidx.compose.animation.ExperimentalAnimationApi
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
+import it.vfsfitvnm.vimusic.ui.components.themed.browsePageColor
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
@@ -47,6 +48,7 @@ import it.vfsfitvnm.vimusic.ui.styling.LocalAppearance
 import it.vfsfitvnm.vimusic.ui.styling.px
 import it.vfsfitvnm.vimusic.utils.align
 import it.vfsfitvnm.vimusic.utils.asMediaItem
+import it.vfsfitvnm.vimusic.utils.isLandscape
 import it.vfsfitvnm.vimusic.utils.color
 import it.vfsfitvnm.vimusic.utils.forcePlay
 import it.vfsfitvnm.vimusic.utils.secondary
@@ -87,7 +89,7 @@ fun ArtistOverview(
             Column(
                 horizontalAlignment = Alignment.CenterHorizontally,
                 modifier = Modifier
-                    .background(colorPalette.background0)
+                    .background(browsePageColor(colorPalette.background0))
                     .fillMaxSize()
                     .verticalScroll(scrollState)
                     .padding(
@@ -113,8 +115,7 @@ fun ArtistOverview(
                     }
                 }
 
-                thumbnailContent()
-
+                if (!isLandscape) thumbnailContent()
                 if (youtubeArtistPage != null) {
                     youtubeArtistPage.songs?.let { songs ->
                         Row(

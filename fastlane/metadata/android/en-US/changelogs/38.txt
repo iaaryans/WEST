@@ -1,0 +1,4 @@
+Redesigned Favorites, Offline, local and online playlists, albums and artist pages with WEST's glass style.
+Moved detail navigation to the top and removed redundant single-tab bottom bars.
+Added compact playlist playback controls, offline status cards and empty states.
+Preserved playback, playlist reordering, sharing and existing library actions.

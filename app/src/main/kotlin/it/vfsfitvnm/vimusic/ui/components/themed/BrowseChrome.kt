@@ -60,7 +60,7 @@ internal fun browsePageColor(color: Color): Color =
 
 /** Blur only a small cached artwork image, never the scrolling content or text. */
 @Composable
-private fun BrowseBackdrop(modifier: Modifier = Modifier) {
+internal fun BrowseBackdrop(modifier: Modifier = Modifier) {
     val (palette) = LocalAppearance.current
     val context = LocalContext.current
     val player = LocalPlayerServiceBinder.current?.player

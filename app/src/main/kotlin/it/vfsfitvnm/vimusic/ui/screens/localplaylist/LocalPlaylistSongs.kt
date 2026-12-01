@@ -3,6 +3,7 @@ package it.vfsfitvnm.vimusic.ui.screens.localplaylist
 import androidx.compose.animation.ExperimentalAnimationApi
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
+import it.vfsfitvnm.vimusic.ui.components.themed.browsePageColor
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Spacer
@@ -46,7 +47,9 @@ import it.vfsfitvnm.vimusic.transaction
 import it.vfsfitvnm.vimusic.ui.components.LocalMenuState
 import it.vfsfitvnm.vimusic.ui.components.themed.ConfirmationDialog
 import it.vfsfitvnm.vimusic.ui.components.themed.FloatingActionsContainerWithScrollToTop
-import it.vfsfitvnm.vimusic.ui.components.themed.Header
+import it.vfsfitvnm.vimusic.ui.components.themed.MediaDetailHeader
+import it.vfsfitvnm.vimusic.ui.components.themed.DetailAction
+import it.vfsfitvnm.vimusic.ui.components.themed.DetailEmptyState
 import it.vfsfitvnm.vimusic.ui.components.themed.HeaderIconButton
 import it.vfsfitvnm.vimusic.ui.components.themed.IconButton
 import it.vfsfitvnm.vimusic.ui.components.themed.InPlaylistMediaItemMenu
@@ -153,7 +156,7 @@ fun LocalPlaylistSongs(
             contentPadding = LocalPlayerAwareWindowInsets.current
                 .only(WindowInsetsSides.Vertical + WindowInsetsSides.End).asPaddingValues(),
             modifier = Modifier
-                .background(colorPalette.background0)
+                .background(browsePageColor(colorPalette.background0))
                 .fillMaxSize()
         ) {
             item(
@@ -161,13 +164,22 @@ fun LocalPlaylistSongs(
                 contentType = 0
             ) {
                 androidx.compose.foundation.layout.Column {
-                Header(
+                MediaDetailHeader(
                     title = playlistWithSongs?.playlist?.name ?: "Unknown",
-                    modifier = Modifier
-                        .padding(bottom = 8.dp)
+                    subtitle = playlistWithSongs?.songs?.let { "${it.size} songs · Your playlist" } ?: "Loading playlist",
+                    icon = R.drawable.musical_notes,
+                    artwork = playlistWithSongs?.songs?.firstOrNull { !it.thumbnailUrl.isNullOrBlank() }?.thumbnailUrl
                 ) {
-                    SecondaryTextButton(
-                        text = "Enqueue",
+                    DetailAction("Play", R.drawable.play, enabled = playlistWithSongs?.songs.orEmpty().isNotEmpty(), primary = true, onClick = {
+                        binder?.stopRadio()
+                        binder?.player?.forcePlayFromBeginning(playlistWithSongs?.songs.orEmpty().map(::playlistItem))
+                    })
+                    DetailAction("Shuffle", R.drawable.shuffle, enabled = playlistWithSongs?.songs.orEmpty().isNotEmpty(), onClick = {
+                        binder?.stopRadio()
+                        binder?.player?.forcePlayFromBeginning(playlistWithSongs?.songs.orEmpty().shuffled().map(::playlistItem))
+                    })
+                    DetailAction(
+                        label = "Queue", icon = R.drawable.add,
                         enabled = playlistWithSongs?.songs?.isNotEmpty() == true,
                         onClick = {
                             playlistWithSongs?.songs
@@ -183,9 +195,8 @@ fun LocalPlaylistSongs(
                             .weight(1f)
                     )
 
-                    HeaderIconButton(
-                        icon = R.drawable.ellipsis_horizontal,
-                        color = colorPalette.text,
+                    DetailAction(
+                        label = "More options", icon = R.drawable.ellipsis_horizontal,
                         onClick = {
                             menuState.display {
                                 Menu {
@@ -256,6 +267,7 @@ fun LocalPlaylistSongs(
                         }
                     )
                 }
+                if (playlistWithSongs?.songs?.isEmpty() == true) DetailEmptyState("No songs yet", "Add songs to start listening to this playlist.")
                 OfflinePlaylistAction(playlistId) { ready ->
                     binder?.stopRadio()
                     binder?.player?.forcePlayFromBeginning(ready.map(::playlistItem))
@@ -310,20 +322,6 @@ fun LocalPlaylistSongs(
             }
         }
 
-        FloatingActionsContainerWithScrollToTop(
-            lazyListState = lazyListState,
-            iconId = R.drawable.shuffle,
-            visible = !reorderingState.isDragging,
-            onClick = {
-                playlistWithSongs?.songs?.let { songs ->
-                    if (songs.isNotEmpty()) {
-                        binder?.stopRadio()
-                        binder?.player?.forcePlayFromBeginning(
-                            songs.shuffled().map(::playlistItem)
-                        )
-                    }
-                }
-            }
-        )
+        FloatingActionsContainerWithScrollToTop(lazyListState = lazyListState, visible = !reorderingState.isDragging)
     }
 }
