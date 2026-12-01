@@ -45,7 +45,10 @@ fun adaptiveThumbnailContent(
     val (colorPalette, _, thumbnailShape) = LocalAppearance.current
 
     BoxWithConstraints(contentAlignment = Alignment.Center) {
-        val thumbnailSizeDp = if (isLandscape) (maxHeight - 128.dp) else (maxWidth - 64.dp)
+        val thumbnailSizeDp = if (LocalMediaDetail.current) {
+            if (isLandscape) minOf((maxHeight - 64.dp).coerceAtLeast(64.dp), 208.dp)
+            else (maxWidth - 32.dp).coerceIn(64.dp, 208.dp)
+        } else if (isLandscape) (maxHeight - 128.dp) else (maxWidth - 64.dp)
         val thumbnailSizePx = thumbnailSizeDp.px
 
         val modifier = Modifier

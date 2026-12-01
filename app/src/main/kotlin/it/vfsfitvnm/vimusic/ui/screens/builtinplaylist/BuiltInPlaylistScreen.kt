@@ -10,7 +10,7 @@ import it.vfsfitvnm.compose.persist.PersistMapCleanup
 import it.vfsfitvnm.compose.routing.RouteHandler
 import it.vfsfitvnm.vimusic.R
 import it.vfsfitvnm.vimusic.enums.BuiltInPlaylist
-import it.vfsfitvnm.vimusic.ui.components.themed.Scaffold
+import it.vfsfitvnm.vimusic.ui.components.themed.MediaDetailScaffold
 import it.vfsfitvnm.vimusic.ui.screens.globalRoutes
 
 @ExperimentalFoundationApi
@@ -32,15 +32,12 @@ fun BuiltInPlaylistScreen(builtInPlaylist: BuiltInPlaylist) {
         globalRoutes()
 
         host {
-            Scaffold(
+            MediaDetailScaffold(
                 topIconButtonId = R.drawable.chevron_back,
                 onTopIconButtonClick = pop,
                 tabIndex = tabIndex,
                 onTabChanged = onTabIndexChanged,
-                tabColumnContent = { Item ->
-                    Item(0, "Favorites", R.drawable.heart)
-                    Item(1, "Offline", R.drawable.airplane)
-                }
+                tabs = listOf("Favorites" to R.drawable.heart, "Offline" to R.drawable.airplane)
             ) { currentTabIndex ->
                 saveableStateHolder.SaveableStateProvider(key = currentTabIndex) {
                     when (currentTabIndex) {

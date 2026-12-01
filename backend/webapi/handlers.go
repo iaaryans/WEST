@@ -32,7 +32,13 @@ func handleSearch(w http.ResponseWriter, r *http.Request) {
 		jsonError(w, http.StatusBadRequest, "missing_query", "q is required.")
 		return
 	}
-	results, err := search(query)
+	var results map[string]interface{}
+	var err error
+	if continuation := strings.TrimSpace(r.URL.Query().Get("continuation")); continuation != "" {
+		results, err = searchContinuation(query, continuation)
+	} else {
+		results, err = search(query)
+	}
 	if err != nil {
 		jsonError(w, http.StatusBadGateway, "search_failed", "Search failed upstream.")
 		return

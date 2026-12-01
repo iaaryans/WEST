@@ -7,7 +7,7 @@ import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import it.vfsfitvnm.compose.persist.PersistMapCleanup
 import it.vfsfitvnm.compose.routing.RouteHandler
 import it.vfsfitvnm.vimusic.R
-import it.vfsfitvnm.vimusic.ui.components.themed.Scaffold
+import it.vfsfitvnm.vimusic.ui.components.themed.MediaDetailScaffold
 import it.vfsfitvnm.vimusic.ui.screens.globalRoutes
 
 @ExperimentalFoundationApi
@@ -21,14 +21,12 @@ fun PlaylistScreen(browseId: String) {
         globalRoutes()
 
         host {
-            Scaffold(
+            MediaDetailScaffold(
                 topIconButtonId = R.drawable.chevron_back,
                 onTopIconButtonClick = pop,
                 tabIndex = 0,
                 onTabChanged = { },
-                tabColumnContent = { Item ->
-                    Item(0, "Songs", R.drawable.musical_notes)
-                }
+                tabs = listOf("Songs" to R.drawable.musical_notes)
             ) { currentTabIndex ->
                 saveableStateHolder.SaveableStateProvider(key = currentTabIndex) {
                     when (currentTabIndex) {

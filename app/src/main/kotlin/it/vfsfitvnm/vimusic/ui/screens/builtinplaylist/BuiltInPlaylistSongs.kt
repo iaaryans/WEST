@@ -3,6 +3,7 @@ package it.vfsfitvnm.vimusic.ui.screens.builtinplaylist
 import androidx.compose.animation.ExperimentalAnimationApi
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
+import it.vfsfitvnm.vimusic.ui.components.themed.browsePageColor
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Spacer
@@ -30,7 +31,9 @@ import it.vfsfitvnm.vimusic.models.Song
 import it.vfsfitvnm.vimusic.models.SongWithContentLength
 import it.vfsfitvnm.vimusic.ui.components.LocalMenuState
 import it.vfsfitvnm.vimusic.ui.components.themed.FloatingActionsContainerWithScrollToTop
-import it.vfsfitvnm.vimusic.ui.components.themed.Header
+import it.vfsfitvnm.vimusic.ui.components.themed.MediaDetailHeader
+import it.vfsfitvnm.vimusic.ui.components.themed.DetailAction
+import it.vfsfitvnm.vimusic.ui.components.themed.DetailEmptyState
 import it.vfsfitvnm.vimusic.ui.components.themed.InHistoryMediaItemMenu
 import it.vfsfitvnm.vimusic.ui.components.themed.NonQueuedMediaItemMenu
 import it.vfsfitvnm.vimusic.ui.components.themed.SecondaryTextButton
@@ -85,23 +88,31 @@ fun BuiltInPlaylistSongs(builtInPlaylist: BuiltInPlaylist) {
             contentPadding = LocalPlayerAwareWindowInsets.current
                 .only(WindowInsetsSides.Vertical + WindowInsetsSides.End).asPaddingValues(),
             modifier = Modifier
-                .background(colorPalette.background0)
+                .background(browsePageColor(colorPalette.background0))
                 .fillMaxSize()
         ) {
             item(
                 key = "header",
                 contentType = 0
             ) {
-                Header(
+                MediaDetailHeader(
                     title = when (builtInPlaylist) {
                         BuiltInPlaylist.Favorites -> "Favorites"
                         BuiltInPlaylist.Offline -> "Offline"
                     },
-                    modifier = Modifier
-                        .padding(bottom = 8.dp)
+                    subtitle = if (builtInPlaylist == BuiltInPlaylist.Offline) "${songs.size} songs · Available offline" else "${songs.size} liked songs",
+                    icon = if (builtInPlaylist == BuiltInPlaylist.Offline) R.drawable.download else R.drawable.heart
                 ) {
-                    SecondaryTextButton(
-                        text = "Enqueue",
+                    DetailAction("Play", R.drawable.play, enabled = songs.isNotEmpty(), primary = true, onClick = {
+                        binder?.stopRadio()
+                        binder?.player?.forcePlayFromBeginning(songs.map(Song::asMediaItem))
+                    })
+                    DetailAction("Shuffle", R.drawable.shuffle, enabled = songs.isNotEmpty(), onClick = {
+                        binder?.stopRadio()
+                        binder?.player?.forcePlayFromBeginning(songs.shuffled().map(Song::asMediaItem))
+                    })
+                    DetailAction(
+                        label = "Queue", icon = R.drawable.add,
                         enabled = songs.isNotEmpty(),
                         onClick = {
                             binder?.player?.enqueue(songs.map(Song::asMediaItem))
@@ -115,6 +126,10 @@ fun BuiltInPlaylistSongs(builtInPlaylist: BuiltInPlaylist) {
                 }
             }
 
+            if (songs.isEmpty()) item(key = "empty") {
+                DetailEmptyState(if (builtInPlaylist == BuiltInPlaylist.Offline) "No offline songs yet" else "No favorites yet",
+                    if (builtInPlaylist == BuiltInPlaylist.Offline) "Fully cached tracks will appear here." else "Like a song to add it to your favorites.")
+            }
             itemsIndexed(
                 items = songs,
                 key = { _, song -> song.id },
@@ -154,17 +169,6 @@ fun BuiltInPlaylistSongs(builtInPlaylist: BuiltInPlaylist) {
             }
         }
 
-        FloatingActionsContainerWithScrollToTop(
-            lazyListState = lazyListState,
-            iconId = R.drawable.shuffle,
-            onClick = {
-                if (songs.isNotEmpty()) {
-                    binder?.stopRadio()
-                    binder?.player?.forcePlayFromBeginning(
-                        songs.shuffled().map(Song::asMediaItem)
-                    )
-                }
-            }
-        )
+        FloatingActionsContainerWithScrollToTop(lazyListState = lazyListState)
     }
 }
