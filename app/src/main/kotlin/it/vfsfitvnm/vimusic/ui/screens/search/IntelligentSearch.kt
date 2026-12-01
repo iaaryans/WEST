@@ -26,6 +26,7 @@ import it.vfsfitvnm.innertube.requests.searchPage
 import it.vfsfitvnm.innertube.utils.from
 import it.vfsfitvnm.vimusic.Database
 import it.vfsfitvnm.vimusic.LocalPlayerServiceBinder
+import it.vfsfitvnm.vimusic.LocalPlayerAwareWindowInsets
 import it.vfsfitvnm.vimusic.ui.components.themed.SecondaryTextButton
 import it.vfsfitvnm.vimusic.ui.screens.artistRoute
 import it.vfsfitvnm.vimusic.ui.screens.localPlaylistRoute
@@ -154,7 +155,8 @@ internal fun IntelligentSearch(onSearch: (String)->Unit, sharedInput: String? = 
             if(status=="Online search unavailable") SecondaryTextButton(text="Retry",onClick={retry++})
         }
         if(suggested && groups.isNotEmpty()) BasicText("From your listening history",Modifier.padding(8.dp),style=typography.s)
-        LazyColumn(Modifier.fillMaxWidth().weight(1f)) {
+        LazyColumn(Modifier.fillMaxWidth().weight(1f),
+            contentPadding = LocalPlayerAwareWindowInsets.current.only(WindowInsetsSides.Bottom).asPaddingValues()) {
             if(groups.isEmpty()) item { BasicText(if(suggested) "Search your library or try a phrase like “relaxing Hindi songs”." else "No matches yet",Modifier.padding(12.dp),style=typography.s) }
             items(groups,key={groupOf(it.first())}) { variants ->
                 val first=variants.first()
