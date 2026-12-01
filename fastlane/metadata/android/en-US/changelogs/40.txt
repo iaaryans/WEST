@@ -1,3 +1,4 @@
 Floating capsule-style bottom navigation with scroll-behind content and adaptive spacing above the mini-player and system gesture area.
 Retains existing tabs, dynamic theme and drag selection.
 Improves bottom content padding in advanced search.
+Removed the Smart Queue banner from the expanded queue; recommendation style remains accessible in Queue options. Restored top insets and opaque queue backing.
