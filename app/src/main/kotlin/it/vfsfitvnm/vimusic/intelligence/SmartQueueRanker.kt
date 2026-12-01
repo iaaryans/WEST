@@ -6,6 +6,9 @@ package it.vfsfitvnm.vimusic.intelligence
  * No network, Android or player dependency: deterministic and unit-testable.
  */
 internal object SmartQueueRanker {
+    const val STYLE_KEY = "westSmartQueueStyle"
+    const val DEFAULT_STYLE = "Similar"
+
     data class Track(val id: String, val title: String = "", val artist: String = "")
 
     data class Signals(
@@ -16,13 +19,32 @@ internal object SmartQueueRanker {
         val artistAffinity: Map<String, Int> = emptyMap(),
         val mutedSongs: Set<String> = emptySet(),
         val boostedSongs: Set<String> = emptySet(),
-        val discoveryPercent: Int = 35
+        val discoveryPercent: Int = 35,
+        val style: String = DEFAULT_STYLE,
+        val skippedSongs: Set<String> = emptySet()
     )
 
     private fun normalize(value: String): String =
         value.lowercase().filter(Char::isLetterOrDigit)
 
-    /** Clicking a result plays it first, then the following results, then earlier ones. */
+    private fun artistKeys(value: String): Set<String> =
+        value.split(Regex("(?i)\\s*(?:,|;|&|\\bfeat\\.?\\s+|\\bft\\.?\\s+)\\s*"))
+            .map(::normalize).filter(String::isNotEmpty).toSet()
+
+    private fun sharesArtist(a: String, b: String): Boolean =
+        artistKeys(a).intersect(artistKeys(b)).isNotEmpty()
+
+    /** A single track tap is not a request to play every visible search hit. */
+    fun seedQueue(selected: Track, visible: List<Track>): List<Track> {
+        if (selected.id.isBlank()) return emptyList()
+        val related = visible.asSequence()
+            .filter { it.id.isNotBlank() && it.id != selected.id && sharesArtist(selected.artist, it.artist) }
+            .filterNot { normalize(it.title).isNotEmpty() && normalize(it.title) == normalize(selected.title) }
+            .distinctBy { it.id }.take(2).toList()
+        return listOf(selected) + related
+    }
+
+    /** Explicit collection playback retains the selected track and visible order. */
     fun searchQueue(selected: Track, visible: List<Track>, maxItems: Int = 12): List<Track> {
         if (selected.id.isBlank() || maxItems <= 0) return emptyList()
         val selectedPosition = visible.indexOfFirst { it.id == selected.id }
@@ -46,44 +68,62 @@ internal object SmartQueueRanker {
         limit: Int = 16
     ): List<Track> {
         if (limit <= 0) return emptyList()
-        val currentArtist = normalize(current?.artist.orEmpty())
-        val artists = signals.preferredArtists.map(::normalize).filter(String::isNotEmpty).toSet()
-        val affinities = signals.artistAffinity.entries.associate { normalize(it.key) to it.value }
+        val currentArtist = current?.artist.orEmpty()
+        val preferredKeys = signals.preferredArtists.flatMap { artistKeys(it) }.toSet()
+        val affinities = mutableMapOf<String, Int>()
+        signals.artistAffinity.forEach { (name, strength) ->
+            artistKeys(name).forEach { key -> affinities[key] = maxOf(affinities[key] ?: 0, strength) }
+        }
         val discovery = signals.discoveryPercent.coerceIn(0, 100) / 100.0
+        val artistWeight = when (signals.style) {
+            "Discover" -> 8.0
+            "Balanced" -> 20.0
+            else -> 32.0
+        }
+        val tasteCap = when (signals.style) {
+            "Discover" -> 6.0
+            "Balanced" -> 18.0
+            else -> 12.0
+        }
 
+        // Provider radio order is our strongest cross-artist similarity signal.
+        // Do not invent genre, language, tempo or mood metadata.
         val ranked = candidates.asSequence()
-            .filter { it.id.isNotBlank() && it.id !in existingIds && it.id !in signals.mutedSongs }
+            .filter { it.id.isNotBlank() && it.id != current?.id && it.id !in existingIds && it.id !in signals.mutedSongs }
+            .filterNot { current != null && normalize(current.title).isNotEmpty() &&
+                normalize(it.title) == normalize(current.title) && sharesArtist(it.artist, currentArtist) }
             .distinctBy { it.id }
             .mapIndexed { position, item ->
-                val artist = normalize(item.artist)
-                val preferred = artist.isNotBlank() && artists.any { artist.contains(it) || it.contains(artist) }
-                val sameArtist = currentArtist.isNotBlank() && artist.isNotBlank() &&
-                    (artist.contains(currentArtist) || currentArtist.contains(artist))
-                val affinity = affinities[artist] ?: 0
-                val relevance = (if (sameArtist) 24.0 else 0.0) +
-                    (if (preferred) 22.0 else 0.0) +
-                    (if (item.id in signals.preferredSongs) 26.0 else 0.0) +
-                    (if (item.id in signals.favoriteSongs) 22.0 else 0.0) +
-                    (if (item.id in signals.boostedSongs) 20.0 else 0.0) +
-                    affinity.coerceAtMost(12) * 2.0 -
-                    (if (item.id in signals.recentlyPlayed) 32.0 else 0.0)
-                // Provider order encodes related-track relevance. Preserve a
-                // substantial contribution instead of assuming text = mood/genre.
-                val providerScore = (30 - position.coerceAtMost(30)) * 0.65
-                val exploration = if (preferred || sameArtist || affinity > 0) 0.0 else 12.0 * discovery
-                item to relevance * (1.0 - discovery * 0.35) + providerScore + exploration
+                val keys = artistKeys(item.artist)
+                val sameArtist = sharesArtist(item.artist, currentArtist)
+                val preferred = keys.any { it in preferredKeys }
+                val affinity = keys.maxOfOrNull { affinities[it] ?: 0 } ?: 0
+                val providerScore = (30 - position.coerceAtMost(30)) * 3.0
+                val personalization = (
+                    (if (preferred) 8.0 else 0.0) +
+                    (if (item.id in signals.preferredSongs) 5.0 else 0.0) +
+                    (if (item.id in signals.favoriteSongs) 5.0 else 0.0) +
+                    (if (item.id in signals.boostedSongs) 6.0 else 0.0) +
+                    affinity.coerceIn(0, 8) * .5
+                ).coerceAtMost(tasteCap) * (1.0 - discovery * .35)
+                val repeatPenalty = if (item.id in signals.recentlyPlayed) {
+                    if (signals.style == "Discover") 24.0 else 16.0
+                } else 0.0
+                val skipPenalty = if (item.id in signals.skippedSongs) 48.0 else 0.0
+                item to (providerScore + (if (sameArtist) artistWeight else 0.0) + personalization - repeatPenalty - skipPenalty)
             }
-            .sortedWith(compareByDescending<Pair<Track, Double>> { it.second }.thenBy { it.first.id })
-            .toMutableList()
+            .sortedByDescending { it.second }
+            .toList()
 
+        // Do not force artist rotation over a more relevant next track.
         val chosen = ArrayList<Track>(limit)
-        while (chosen.size < limit && ranked.isNotEmpty()) {
-            val recentArtists = chosen.takeLast(2).map { normalize(it.artist) }.filter(String::isNotEmpty)
-            val best = ranked.indexOfFirst { (track, _) ->
-                val artist = normalize(track.artist)
-                artist.isBlank() || artist !in recentArtists
-            }.takeIf { it >= 0 } ?: 0
-            chosen += ranked.removeAt(best).first
+        val versions = HashSet<Pair<String, Set<String>>>()
+        for ((track, _) in ranked) {
+            val title = normalize(track.title)
+            val keys = artistKeys(track.artist)
+            if (title.isNotEmpty() && keys.isNotEmpty() && !versions.add(title to keys)) continue
+            chosen += track
+            if (chosen.size >= limit) break
         }
         return chosen
     }

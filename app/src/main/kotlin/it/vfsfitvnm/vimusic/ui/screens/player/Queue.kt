@@ -22,6 +22,9 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -66,6 +69,8 @@ import it.vfsfitvnm.compose.reordering.rememberReorderingState
 import it.vfsfitvnm.compose.reordering.reorder
 import it.vfsfitvnm.vimusic.LocalPlayerServiceBinder
 import it.vfsfitvnm.vimusic.R
+import it.vfsfitvnm.vimusic.intelligence.SmartQueueRanker
+import it.vfsfitvnm.vimusic.ui.styling.detailSurface
 import it.vfsfitvnm.vimusic.ui.components.BottomSheet
 import it.vfsfitvnm.vimusic.ui.components.BottomSheetState
 import it.vfsfitvnm.vimusic.ui.components.LocalMenuState
@@ -129,6 +134,7 @@ fun Queue(
 
         var queueLoopEnabled by rememberPreference(queueLoopEnabledKey, defaultValue = true)
         var smartContinueEnabled by rememberPreference(smartContinueEnabledKey, defaultValue = true)
+        var recommendationStyle by rememberPreference(SmartQueueRanker.STYLE_KEY, defaultValue = SmartQueueRanker.DEFAULT_STYLE)
 
         val menuState = LocalMenuState.current
 
@@ -182,6 +188,24 @@ fun Queue(
         val musicBarsTransition = updateTransition(targetState = mediaItemIndex, label = "")
 
         Column {
+            if (smartContinueEnabled && !it.vfsfitvnm.vimusic.together.WestTogether.active) {
+                Column(Modifier.fillMaxWidth()
+                    .padding(windowInsets.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal).asPaddingValues())
+                    .padding(horizontal = 12.dp, vertical = 6.dp)
+                    .clip(RoundedCornerShape(18.dp)).background(colorPalette.detailSurface).padding(12.dp),
+                    verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    BasicText("WEST Smart Queue", style = typography.s.medium)
+                    BasicText("Style for upcoming recommendations", style = typography.xxs.medium.copy(color = colorPalette.textSecondary))
+                    Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        listOf("Similar", "Balanced", "Discover").forEach { style ->
+                            BasicText(style, style = typography.xxs.medium.copy(color = colorPalette.text),
+                                modifier = Modifier.clip(RoundedCornerShape(16.dp))
+                                    .background(if (recommendationStyle == style) colorPalette.accent.copy(alpha = .28f) else colorPalette.background2)
+                                    .clickable { recommendationStyle = style }.padding(horizontal = 12.dp, vertical = 10.dp))
+                        }
+                    }
+                }
+            }
             Box(
                 modifier = Modifier
                     .background(colorPalette.background1)
@@ -190,7 +214,8 @@ fun Queue(
                 ReorderingLazyColumn(
                     reorderingState = reorderingState,
                     contentPadding = windowInsets
-                        .only(WindowInsetsSides.Horizontal + WindowInsetsSides.Top)
+                        .only(if (smartContinueEnabled && !it.vfsfitvnm.vimusic.together.WestTogether.active)
+                            WindowInsetsSides.Horizontal else WindowInsetsSides.Horizontal + WindowInsetsSides.Top)
                         .asPaddingValues(),
                     horizontalAlignment = Alignment.CenterHorizontally,
                     modifier = Modifier

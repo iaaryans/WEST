@@ -49,6 +49,45 @@ class SmartQueueRankerTest {
         assertEquals(listOf("requested", "other"), output.map { it.id })
     }
 
+    @Test fun seedQueueExcludesUnrelatedSearchHits() {
+        val result = SmartQueueRanker.seedQueue(track("seed", "Jagjit Singh"), listOf(
+            track("rap", "Seedhe Maut"), track("ghazal", "Jagjit Singh, Chitra Singh"), track("pop", "Other")
+        ))
+        assertEquals(listOf("seed", "ghazal"), result.map { it.id })
+    }
+
+    @Test fun similarModePrioritizesCurrentArtistOverUnrelatedFavorite() {
+        val result = SmartQueueRanker.radioQueue(
+            listOf(track("rap", "Seedhe Maut"), track("ghazal", "Jagjit Singh, Chitra Singh")),
+            track("seed", "Jagjit Singh"), emptySet(), SmartQueueRanker.Signals(
+                preferredArtists = setOf("Seedhe Maut"), favoriteSongs = setOf("rap"),
+                boostedSongs = setOf("rap"), artistAffinity = mapOf("Seedhe Maut" to 100),
+                discoveryPercent = 100
+            )
+        )
+        assertEquals("ghazal", result.first().id)
+    }
+
+    @Test fun providerOrderBeatsLateUnrelatedFavorite() {
+        val candidates = (0..10).map { track("p$it", "Artist $it") } + track("favorite", "Unrelated")
+        val result = SmartQueueRanker.radioQueue(candidates, track("seed", "Different"), emptySet(),
+            SmartQueueRanker.Signals(favoriteSongs = setOf("favorite"), preferredArtists = setOf("Unrelated")))
+        assertEquals("p0", result.first().id)
+    }
+
+    @Test fun earlySkipIsPenalized() {
+        val result = SmartQueueRanker.radioQueue(listOf(track("skip", "Artist"), track("next", "Artist")),
+            track("seed", "Artist"), emptySet(), SmartQueueRanker.Signals(skippedSongs = setOf("skip")))
+        assertEquals("next", result.first().id)
+    }
+
+    @Test fun discoverReducesSameArtistBiasWithoutRandomTracks() {
+        val candidates = listOf(track("related", "Other")) + (1..4).map { track("p$it", "Other $it") } + track("same", "Seed")
+        val current = track("seed", "Seed")
+        assertEquals("same", SmartQueueRanker.radioQueue(candidates, current, emptySet(), SmartQueueRanker.Signals()).first().id)
+        assertEquals("related", SmartQueueRanker.radioQueue(candidates, current, emptySet(), SmartQueueRanker.Signals(style = "Discover")).first().id)
+    }
+
     @Test fun emptyAndInvalidInputsDoNotCrash() {
         assertTrue(SmartQueueRanker.searchQueue(track(""), listOf(track("a"))).isEmpty())
         assertTrue(SmartQueueRanker.radioQueue(emptyList(), null, emptySet(), SmartQueueRanker.Signals()).isEmpty())
