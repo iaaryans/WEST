@@ -69,7 +69,7 @@ func TrackFromWire(raw map[string]interface{}) *Track {
 	}
 
 	var durPtr *int64
-	if d, ok := raw["durationMs"].(float64); ok && d > 0 {
+	if d, ok := raw["durationMs"].(float64); ok && d > 0 && d <= 86400000 {
 		dur := int64(d)
 		durPtr = &dur
 	}
@@ -101,6 +101,8 @@ type PlaybackState struct {
 	StartedBy     *string  `json:"startedBy"`
 	StartedByName *string  `json:"startedByName"`
 	AutoplayEnabled bool   `json:"autoplayEnabled"`
+	Preparing bool `json:"preparing"`
+	ReadyMembers map[string]bool `json:"-"`
 }
 
 func NewPlaybackState() *PlaybackState {
@@ -131,6 +133,8 @@ func (p *PlaybackState) PositionAt(serverMs int64) int64 {
 }
 
 func (p *PlaybackState) touch(memberId *string) {
+	p.Preparing = false
+	p.ReadyMembers = nil
 	p.Seq++
 	p.UpdatedBy = memberId
 	p.UpdatedAtMs = clock.NowMs()
@@ -458,6 +462,7 @@ func (p *PlaybackState) ToWire(serverMs int64) map[string]interface{} {
 		"queueIndex":          p.QueueIndex,
 		"queueLength":         len(p.Queue),
 		"isPlaying":           p.IsPlaying,
+		"preparing":           p.Preparing,
 		"positionMs":          p.PositionMs,
 		"anchorMs":            p.AnchorMs,
 		"effectivePositionMs": p.PositionAt(serverMs),
