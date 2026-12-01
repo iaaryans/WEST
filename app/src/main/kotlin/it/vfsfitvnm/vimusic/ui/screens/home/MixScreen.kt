@@ -20,6 +20,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import it.vfsfitvnm.compose.routing.Route0
 import it.vfsfitvnm.vimusic.*
+import it.vfsfitvnm.vimusic.R
 import it.vfsfitvnm.vimusic.models.*
 import it.vfsfitvnm.vimusic.ui.components.themed.SecondaryTextButton
 import it.vfsfitvnm.vimusic.ui.components.themed.TextFieldDialog
