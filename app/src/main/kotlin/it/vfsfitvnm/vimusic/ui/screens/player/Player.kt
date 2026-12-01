@@ -533,7 +533,7 @@ fun Player(
                         )
                     }
                     Spacer(modifier = Modifier.weight(1f))
-                    it.vfsfitvnm.vimusic.ui.components.themed.DialogTextButton("Together", onClick = { showTogether = true })
+                    it.vfsfitvnm.vimusic.together.TogetherPlayerPill(togetherRoom, onClick = { showTogether = true })
                 }
 
                 Box(

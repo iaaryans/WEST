@@ -2,3 +2,4 @@ Redesigned Favorites, Offline, local and online playlists, albums and artist pag
 Moved detail navigation to the top and removed redundant single-tab bottom bars.
 Added compact playlist playback controls, offline status cards and empty states.
 Preserved playback, playlist reordering, sharing and existing library actions.
+Refined WEST Together landing, create/join and room UI; added a live-status player entry and expandable shared queue.
