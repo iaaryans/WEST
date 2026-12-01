@@ -69,7 +69,7 @@ func TrackFromWire(raw map[string]interface{}) *Track {
 	}
 
 	var durPtr *int64
-	if d, ok := raw["durationMs"].(float64); ok && d > 0 {
+	if d, ok := raw["durationMs"].(float64); ok && d > 0 && d <= 86400000 {
 		dur := int64(d)
 		durPtr = &dur
 	}
@@ -101,6 +101,8 @@ type PlaybackState struct {
 	StartedBy     *string  `json:"startedBy"`
 	StartedByName *string  `json:"startedByName"`
 	AutoplayEnabled bool   `json:"autoplayEnabled"`
+	Preparing bool `json:"preparing"`
+	ReadyMembers map[string]bool `json:"-"`
 }
 
 func NewPlaybackState() *PlaybackState {
@@ -130,7 +132,23 @@ func (p *PlaybackState) PositionAt(serverMs int64) int64 {
 	return pos
 }
 
+// BeginPrepare freezes the playhead until a revision-scoped ready barrier finishes.
+func (p *PlaybackState) BeginPrepare() {
+	p.Preparing = true
+	p.ReadyMembers = make(map[string]bool)
+	p.IsPlaying = false
+}
+func (p *PlaybackState) FinishPrepare(now int64, lead int64) bool {
+	if !p.Preparing { return false }
+	p.touch(p.UpdatedBy)
+	p.IsPlaying = true
+	p.AnchorMs = now + lead
+	return true
+}
+
 func (p *PlaybackState) touch(memberId *string) {
+	p.Preparing = false
+	p.ReadyMembers = nil
 	p.Seq++
 	p.UpdatedBy = memberId
 	p.UpdatedAtMs = clock.NowMs()
@@ -458,6 +476,7 @@ func (p *PlaybackState) ToWire(serverMs int64) map[string]interface{} {
 		"queueIndex":          p.QueueIndex,
 		"queueLength":         len(p.Queue),
 		"isPlaying":           p.IsPlaying,
+		"preparing":           p.Preparing,
 		"positionMs":          p.PositionMs,
 		"anchorMs":            p.AnchorMs,
 		"effectivePositionMs": p.PositionAt(serverMs),
@@ -498,6 +517,8 @@ type Member struct {
 	Token              string  `json:"-"`
 	IsHost             bool    `json:"isHost"`
 	Connected          bool    `json:"connected"`
+	CoordinatedStart bool `json:"-"`
+	RTTMs int64 `json:"-"`
 	JoinedAtMs         int64   `json:"joinedAtMs"`
 	LastSeenMs         int64   `json:"lastSeenMs"`
 	ControlBudget      float64 `json:"-"`
@@ -671,10 +692,15 @@ func (p *Party) Remove(memberId string) *Member {
 	}
 	delete(p.Members, memberId)
 	if m.IsHost && len(p.Members) > 0 {
+		var oldest *Member
 		for _, next := range p.Members {
-			next.IsHost = true
-			break
+			if oldest == nil || (next.Connected && !oldest.Connected) ||
+				(next.Connected == oldest.Connected && (next.JoinedAtMs < oldest.JoinedAtMs ||
+				(next.JoinedAtMs == oldest.JoinedAtMs && next.MemberId < oldest.MemberId))) {
+				oldest = next
+			}
 		}
+		if oldest != nil { oldest.IsHost = true }
 	}
 	p.Touch()
 	p.refreshEmptiness()

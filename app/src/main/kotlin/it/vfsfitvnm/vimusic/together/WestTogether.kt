@@ -55,6 +55,53 @@ object WestTogether {
     private var player: Player? = null
     private var appContext: Context? = null
     private var recommend: (suspend (String) -> List<MediaItem>)? = null
+    private var preload: (suspend (String) -> Unit)? = null
+    private var preloadJob: Job? = null
+    private var preloadId: String? = null
+    private var readySeq = -1L
+    private val partyClock = PartyClock()
+    private var clockBatch: Job? = null
+    private var lastClockBatchAt = 0L
+    private var lastCommandAt = 0L
+    private var lastCommandBase = -1L
+    data class SyncDiagnostics(val offsetMs: Long? = null, val rttMs: Long? = null,
+        val seq: Long = -1L, val driftMs: Long? = null, val history: List<Long> = emptyList(),
+        val commandMs: Long? = null, val state: String = "Disconnected")
+    private val diagnosticsMutable = MutableStateFlow(SyncDiagnostics())
+    val diagnostics = diagnosticsMutable.asStateFlow()
+
+    private fun sampleClock() {
+        clockBatch?.cancel()
+        partyClock.begin()
+        lastClockBatchAt = SystemClock.elapsedRealtime()
+        clockBatch = scope.launch {
+            repeat(8) {
+                val now = SystemClock.elapsedRealtime()
+                partyClock.markSent(now)
+                send(JSONObject().put("type", "ping").put("clientMs", now)
+                    .put("coordinatedStart", true).put("rttMs", mutable.value.latencyMs))
+                delay(120L)
+            }
+        }
+    }
+
+    private fun recordDiagnostics(p: Player, state: JSONObject, drift: Long?) {
+        val previous = diagnosticsMutable.value
+        diagnosticsMutable.value = previous.copy(
+            offsetMs = offset.takeIf { clockSynced }, rttMs = mutable.value.latencyMs,
+            seq = state.optLong("seq", -1L), driftMs = drift,
+            history = if (drift != null) (previous.history + drift).takeLast(120) else previous.history,
+            state = when {
+                state.optBoolean("preparing") -> "Preparing"
+                p.playerError != null -> "Unavailable"
+                p.playbackState == Player.STATE_BUFFERING -> "Buffering"
+                p.playbackState == Player.STATE_READY -> "Ready"
+                else -> "Waiting"
+            })
+    }
+
+    private var explicitSeek = false
+    private var playlistEdit = false
     private var autoplayJob: Job? = null
     private var autoplayAttemptAt = -60_000L
     private var endHandledSeq = -1L
@@ -224,7 +271,17 @@ object WestTogether {
                 playbackState == Player.STATE_ENDED) scope.launch { yield(); reconcile(true) }
         }
 
+        override fun onPositionDiscontinuity(oldPosition: Player.PositionInfo, newPosition: Player.PositionInfo, reason: Int) {
+            if (active && !applying && reason == Player.DISCONTINUITY_REASON_SEEK) explicitSeek = true
+        }
+        override fun onTimelineChanged(timeline: androidx.media3.common.Timeline, reason: Int) {
+            if (active && !applying && reason == Player.TIMELINE_CHANGE_REASON_PLAYLIST_CHANGED) playlistEdit = true
+        }
         override fun onEvents(player: Player, events: Player.Events) {
+            val userSeek = explicitSeek
+            val queueEdit = playlistEdit
+            explicitSeek = false
+            playlistEdit = false
             val automatic = autoTransition
             autoTransition = false
             if (!active || applying || focusLost || mutable.value.status != "Connected") return
@@ -245,8 +302,7 @@ object WestTogether {
                 }
                 return
             }
-            if (!events.containsAny(Player.EVENT_TIMELINE_CHANGED, Player.EVENT_MEDIA_ITEM_TRANSITION,
-                    Player.EVENT_POSITION_DISCONTINUITY)) return
+            if (!userSeek && !queueEdit) return
             if (mutable.value.hostOnly && !mutable.value.host) {
                 reconcile(true)
                 return
@@ -305,10 +361,11 @@ object WestTogether {
             if (sendControl("setQueue", JSONObject().put("queue", items).put("queueIndex", currentIndex))) queueControls++
         }
         val position = p.currentPosition.coerceAtLeast(0L)
+        if (!PartySyncPolicy.validPosition(position, p.duration)) { clearPending(); return }
         val playing = p.playWhenReady
         when {
             state.optJSONObject("track")?.optString("videoId") != item.mediaId -> {
-                val track = item.track().apply { if (p.duration > 0) put("durationMs", p.duration) }
+                val track = item.track().apply { if (p.duration in 1L..86_400_000L) put("durationMs", p.duration) }
                 val fields = JSONObject().put("track", track).put("positionMs", position)
                     .put("isPlaying", playing).put("queueIndex", currentIndex)
                 if (sendControl("setTrack", fields)) playbackControls++
@@ -326,11 +383,28 @@ object WestTogether {
     }
 
     private fun targetPosition(state: JSONObject): Long =
-        (state.optLong("positionMs") + if (state.optBoolean("isPlaying"))
-            (SystemClock.elapsedRealtime() + offset - state.optLong("anchorMs")).coerceAtLeast(0L) else 0L).coerceAtLeast(0L)
+        PartySyncPolicy.target(state.optLong("positionMs"), state.optLong("anchorMs"),
+            SystemClock.elapsedRealtime() + offset, state.optBoolean("isPlaying"),
+            state.optJSONObject("track")?.optLong("durationMs", -1L) ?: -1L)
 
-    fun attach(value: Player, suggestions: suspend (String) -> List<MediaItem>) {
+    private fun maybePreload(p: Player, state: JSONObject) {
+        if (!p.isPlaying || p.playbackState != Player.STATE_READY ||
+            p.totalBufferedDuration < 8000L || state.optLong("queueSeq") != queueSeq) return
+        val id = cachedQueueItems.getOrNull(state.optInt("queueIndex", -1) + 1)?.mediaId ?: return
+        if (id == p.currentMediaItem?.mediaId || id == preloadId) return
+        val warm = preload ?: return
+        preloadJob?.cancel()
+        preloadId = id
+        preloadJob = scope.launch {
+            try { warm(id) }
+            catch (cancel: CancellationException) { throw cancel }
+            catch (failure: Exception) { Log.d("WestTogether", "Next-track cache warm-up unavailable") }
+        }
+    }
+
+    fun attach(value: Player, warmNext: suspend (String) -> Unit, suggestions: suspend (String) -> List<MediaItem>) {
         recommend = suggestions
+        preload = warmNext
         recoveryAttempt = false
         player?.removeListener(listener)
         player = value
@@ -342,6 +416,7 @@ object WestTogether {
         player?.removeListener(listener)
         player = null
         recommend = null
+        preload = null
     }
     fun enter(context: Context, address: String, nickname: String, code: String?, capacity: Int = 5) {
         if (active || mutable.value.busy) return
@@ -407,6 +482,8 @@ object WestTogether {
                 bestRtt = Long.MAX_VALUE
                 clockSynced = false
                 pendingSeed = normalized == null
+                readySeq = -1L
+                preloadId = null
                 clearPending()
                 driftStrikes = 0
                 lastAnchor = Long.MIN_VALUE
@@ -469,22 +546,23 @@ object WestTogether {
                     if (generation != attempt || socket != ws) { ws.cancel(); return@launch }
                     correction?.cancel()
                     correction = scope.launch {
-                        repeat(4) {
-                            send(JSONObject().put("type", "ping").put("clientMs", SystemClock.elapsedRealtime()))
-                            delay(300)
-                        }
+                        sampleClock()
                         var lastPing = SystemClock.elapsedRealtime()
+                        var lastTick = lastPing
                         while (isActive) {
-                            delay(if (mutable.value.playing || mutable.value.buffering) 600L else 1600L)
+                            delay(if (mutable.value.playing || mutable.value.buffering || playback?.optBoolean("preparing") == true) 250L else 800L)
                             val now = SystemClock.elapsedRealtime()
+                            if (now - lastTick > 2500L || now - lastClockBatchAt >= 30_000L) sampleClock()
+                            lastTick = now
                             if (now - lastFrameAt > 20_000L) {
                                 ws.cancel()
                                 break
                             }
                             if (now - lastPing >= 5000L) {
-                                send(JSONObject().put("type", "ping").put("clientMs", now))
-                                player?.let { p -> send(JSONObject().put("type", "report")
-                                    .put("positionMs", p.currentPosition).put("isPlaying", p.isPlaying)) }
+                                send(JSONObject().put("type", "ping").put("clientMs", now).put("coordinatedStart", true).put("rttMs", mutable.value.latencyMs))
+                                player?.let { p -> if (PartySyncPolicy.validPosition(p.currentPosition, p.duration)) send(JSONObject().put("type", "report")
+                                    .put("positionMs", p.currentPosition).put("isPlaying", p.isPlaying)
+                                    .put("videoId", p.currentMediaItem?.mediaId).put("seq", playback?.optLong("seq", -1L) ?: -1L)) }
                                 lastPing = now
                                 saveResume()
                             }
@@ -517,8 +595,13 @@ object WestTogether {
     }
     private fun lost(s: Session, attempt: Int) {
         correction?.cancel()
+        clockBatch?.cancel()
         scheduled?.cancel()
+        diagnosticsMutable.value = diagnosticsMutable.value.copy(state = "Reconnecting", driftMs = null)
         clockSynced = false
+        readySeq = -1L
+        preloadJob?.cancel()
+        preloadId = null
         publishJob?.cancel()
         autoplayJob?.cancel()
         player?.let { speed(it, 1f) }
@@ -545,18 +628,12 @@ object WestTogether {
             "pong" -> {
                 val now = SystemClock.elapsedRealtime()
                 val then = frame.optLong("clientMs")
-                val rtt = now - then
-                if (rtt in 0L..2500L && frame.has("serverMs") &&
-                    (!clockSynced || rtt <= bestRtt + 30L || now - lastClockSampleAt >= 30_000L)) {
-                    bestRtt = rtt
-                    lastClockSampleAt = now
-                    val sample = frame.optLong("serverMs") - (now + then) / 2
-                    offset = if (clockSynced && abs(sample - offset) < 250L) (offset * 3L + sample) / 4L else sample
-                    val first = !clockSynced
-                    clockSynced = true
-                    mutable.value = mutable.value.copy(latencyMs = rtt)
-                    if (first) reconcile(true)
-                }
+                val sample = partyClock.receive(then, now, frame.optLong("serverMs")) ?: return
+                val changed = !clockSynced || abs(offset - sample.offset) >= 20L
+                offset = sample.offset
+                clockSynced = true
+                mutable.value = mutable.value.copy(latencyMs = sample.rtt)
+                if (changed) { scheduled?.cancel(); scheduled = null; reconcile(true) }
             }
             "welcome" -> {
                 disconnectedAt = 0
@@ -577,6 +654,10 @@ object WestTogether {
                 val previous = playback?.optLong("seq", -1) ?: -1
                 if (next.optLong("seq") < previous) return
                 playback = next
+                if (lastCommandAt > 0L && next.optLong("seq") > lastCommandBase && next.optString("updatedBy") == session?.member) {
+                    diagnosticsMutable.value = diagnosticsMutable.value.copy(commandMs = SystemClock.elapsedRealtime() - lastCommandAt)
+                    lastCommandAt = 0L
+                }
                 refreshPartyPlayback()
                 acknowledge()
                 if (next.optLong("queueSeq") != queueSeq && SystemClock.elapsedRealtime() - lastQueueRequestAt >= 750L) {
@@ -672,6 +753,7 @@ object WestTogether {
         val id = track.optString("videoId")
         if (!id.matches(Regex("[A-Za-z0-9_-]{11}"))) return
         mutable.value = mutable.value.copy(track = track.optString("title"))
+        val preparing = state.optBoolean("preparing")
         val playing = state.optBoolean("isPlaying") && !locallyPaused
         val rawPosition = if (clockSynced) targetPosition(state) else state.optLong("positionMs").coerceAtLeast(0L)
         val duration = track.optLong("durationMs", -1L)
@@ -697,6 +779,7 @@ object WestTogether {
         wasBuffering = buffering
         val signedDrift = position - p.currentPosition
         val drift = abs(signedDrift)
+        recordDiagnostics(p, state, signedDrift.takeIf { clockSynced && p.playbackState == Player.STATE_READY && p.currentMediaItem?.mediaId == id && playing && !preparing && delayMs <= 0 })
         if (p.currentMediaItem?.mediaId == id && p.playbackState == Player.STATE_ENDED && playing) {
             speed(p, 1f)
             updateSyncUi(false, false)
@@ -717,9 +800,13 @@ object WestTogether {
         else if (now - lastCorrectionAt >= 6000L) driftStrikes++
         val seek = p.currentMediaItem?.mediaId != id || p.currentMediaItemIndex != seekIndex ||
             (clockSynced && !locallyPaused && p.playbackState == Player.STATE_READY &&
-                ((anchorChanged && drift > 800L) || (resumed && drift > 1500L) || driftStrikes >= 2))
+                PartySyncPolicy.shouldSeek(signedDrift, anchorChanged, resumed, now - lastCorrectionAt))
         applying = true
         try {
+            if (preparing || !clockSynced) {
+                remoteTransport = false
+                if (p.playWhenReady) { suppressUntil = now + 450L; p.pause() }
+            }
             if (!same || seek) {
                 speed(p, 1f)
                 suppressUntil = now + 450L
@@ -735,8 +822,9 @@ object WestTogether {
                         if (seekIndex + 1 < wanted.size) p.addMediaItems(wanted.subList(seekIndex + 1, wanted.size))
                         if (drift > 1500L && p.playbackState == Player.STATE_READY) p.seekTo(seekIndex, position)
                     } else {
-                        p.setMediaItems(wanted, seekIndex, position)
-                        p.prepare()
+                        val sameTimeline = p.mediaItemCount == wantedIds.size && wantedIds.indices.all { p.getMediaItemAt(it).mediaId == wantedIds[it] }
+                        if (sameTimeline) p.seekTo(seekIndex, position) else p.setMediaItems(wanted, seekIndex, position)
+                        if (p.playbackState == Player.STATE_IDLE) p.prepare()
                         lastPrepareAt = now
                         prepareFailures = 0
                         nextRetryAt = 0L
@@ -746,11 +834,16 @@ object WestTogether {
                 driftStrikes = 0
             }
             if (!clockSynced && playing) { updateSyncUi(buffering, true); return }
-            val shouldPlayNow = playing && delayMs <= 0
+            if (preparing && clockSynced && p.playbackState == Player.STATE_READY && p.currentMediaItem?.mediaId == id &&
+                abs(p.currentPosition - position) <= 350L && readySeq != state.optLong("seq")) {
+                if (send(JSONObject().put("type", "ready").put("seq", state.optLong("seq")).put("videoId", id)))
+                    readySeq = state.optLong("seq")
+            }
+            val shouldPlayNow = !preparing && playing && delayMs <= 0
             remoteTransport = shouldPlayNow
             // IDLE can retain playWhenReady=true after a source failure.
             // Prepare independently of a transport flag change; rate-limit retries.
-            if (playing && p.playbackState == Player.STATE_IDLE && now - lastPrepareAt >= 2500L && now >= nextRetryAt) {
+            if ((playing || preparing) && p.playbackState == Player.STATE_IDLE && now - lastPrepareAt >= 2500L && now >= nextRetryAt) {
                 prepareFailures = (prepareFailures + 1).coerceAtMost(5)
                 nextRetryAt = now + (1500L * (1L shl prepareFailures)).coerceAtMost(30_000L)
                 lastPrepareAt = now
@@ -772,9 +865,10 @@ object WestTogether {
                 }
             } else { scheduled?.cancel(); scheduled = null }
             val adjust = same && !seek && !buffering && clockSynced && shouldPlayNow &&
-                p.playbackState == Player.STATE_READY && drift in 180L..1800L
-            speed(p, if (adjust) (1f + signedDrift.toFloat() / 20_000f).coerceIn(.97f, 1.03f) else 1f)
-            updateSyncUi(buffering, adjust || seek)
+                p.playbackState == Player.STATE_READY && drift >= 60L
+            speed(p, if (adjust) PartySyncPolicy.speed(signedDrift) else 1f)
+            updateSyncUi(buffering || preparing, adjust || seek)
+            if (shouldPlayNow) maybePreload(p, state)
             maybeAutoplay()
             lastAnchor = state.optLong("anchorMs")
             lastPosition = state.optLong("positionMs")
@@ -792,8 +886,17 @@ object WestTogether {
         .put("title", mediaMetadata.title?.toString().orEmpty()).put("artist", mediaMetadata.artist?.toString().orEmpty())
         .put("thumbnailUrl", mediaMetadata.artworkUri?.toString())
     private fun send(value: JSONObject): Boolean = socket?.send(value.toString()) == true
-    private fun sendControl(action: String, fields: JSONObject): Boolean =
-        send(fields.put("type", "control").put("action", action))
+    private fun sendControl(action: String, fields: JSONObject): Boolean {
+        if (action in listOf("play", "pause", "seek", "next", "previous", "setTrack")) {
+            val version = playback?.optLong("seq", -1L) ?: -1L
+            if (version >= 0L) fields.put("expectedVersion", version)
+            lastCommandAt = SystemClock.elapsedRealtime()
+            lastCommandBase = version
+        }
+        if (action in listOf("setQueue", "queueMove", "queueRemove", "queueClear") && queueSeq >= 0L)
+            fields.put("expectedQueueVersion", queueSeq)
+        return send(fields.put("type", "control").put("action", action))
+    }
     fun control(action: String, fields: JSONObject = JSONObject()) {
         if (mutable.value.status != "Connected") return
         if (action in listOf("next", "previous", "seek", "play", "pause", "queueMove", "queueRemove", "queueClear")) {
@@ -811,7 +914,11 @@ object WestTogether {
         ++generation
         val s = session
         session = null
-        correction?.cancel(); reconnect?.cancel(); scheduled?.cancel(); publishJob?.cancel(); autoplayJob?.cancel()
+        correction?.cancel(); clockBatch?.cancel(); reconnect?.cancel(); scheduled?.cancel(); publishJob?.cancel(); autoplayJob?.cancel(); preloadJob?.cancel()
+        diagnosticsMutable.value = SyncDiagnostics()
+        lastCommandAt = 0L
+        preloadId = null
+        readySeq = -1L
         clearPending()
         socket?.cancel(); socket = null
         playback = null
