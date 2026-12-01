@@ -13,10 +13,10 @@ class PartySyncPolicyTest {
         assertFalse(PartySyncPolicy.validPosition(1_000_000_000L, 180_000L))
     }
     @Test fun readinessCorrectsDriftWithoutRepeatedSeeks() {
-        assertTrue(PartySyncPolicy.shouldSeek(400, false, true, 0))
+        assertTrue(PartySyncPolicy.shouldSeek(400, false, true, 500))
         assertFalse(PartySyncPolicy.shouldSeek(900, false, false, 200))
-        assertTrue(PartySyncPolicy.shouldSeek(2000, false, false, 1200))
-        assertEquals(1f, PartySyncPolicy.speed(80), 0f)
+        assertTrue(PartySyncPolicy.shouldSeek(2000, false, false, 2000))
+        assertEquals(1f, PartySyncPolicy.speed(40), 0f)
         assertTrue(PartySyncPolicy.speed(-300) < 1f)
     }
 }

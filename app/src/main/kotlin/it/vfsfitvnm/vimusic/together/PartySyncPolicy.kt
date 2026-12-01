@@ -15,13 +15,14 @@ internal object PartySyncPolicy {
     fun shouldSeek(drift: Long, changed: Boolean, ready: Boolean, sinceSeek: Long): Boolean {
         val error = abs(drift)
         return when {
-            changed || ready -> error >= 300L
-            error >= 1500L -> sinceSeek >= 1000L
-            error >= 700L -> sinceSeek >= 4000L
+            changed -> error >= 250L
+            ready -> error >= 400L && sinceSeek >= 500L
+            error >= 1200L -> sinceSeek >= 2000L
+            error >= 400L -> sinceSeek >= 4000L
             else -> false
         }
     }
 
     fun speed(drift: Long): Float =
-        if (abs(drift) < 100L) 1f else (1f + drift.toFloat() / 6000f).coerceIn(.96f, 1.04f)
+        if (abs(drift) < 60L) 1f else (1f + drift.toFloat() / 8000f).coerceIn(.97f, 1.03f)
 }

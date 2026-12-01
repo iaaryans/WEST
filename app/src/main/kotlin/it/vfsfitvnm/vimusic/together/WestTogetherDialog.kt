@@ -5,6 +5,8 @@ import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
@@ -49,6 +51,7 @@ fun WestTogetherDialog(inviteServer: String? = null, inviteCode: String? = null,
     val scope = rememberCoroutineScope()
     val prefs = remember { context.getSharedPreferences("west_together", 0) }
     val room by WestTogether.room.collectAsState()
+    var showDiagnostics by remember { mutableStateOf(false) }
     val server = WestTogether.DEFAULT_SERVER
     var nickname by rememberSaveable { mutableStateOf(prefs.getString("nickname", "").orEmpty()) }
     var code by rememberSaveable(inviteCode) { mutableStateOf(inviteCode.orEmpty()) }
@@ -160,7 +163,8 @@ fun WestTogetherDialog(inviteServer: String? = null, inviteCode: String? = null,
                 } else {
                     TogetherArtwork(compact = true)
                     Spacer(Modifier.height(18.dp))
-                    BasicText("Your party", style = typography.xxl.color(palette.text).copy(fontSize = 28.sp, fontWeight = FontWeight.SemiBold))
+                    BasicText("Your party", Modifier.pointerInput(Unit) { detectTapGestures(onLongPress = { showDiagnostics = !showDiagnostics }) }, style = typography.xxl.color(palette.text).copy(fontSize = 28.sp, fontWeight = FontWeight.SemiBold))
+                    if (showDiagnostics) SyncDebugPanel()
                     BasicText(togetherStatus(room.status), Modifier.padding(top = 8.dp), style = typography.xs.color(palette.textSecondary))
                     if (room.status == "Connected") BasicText(when {
                         room.buffering -> "Buffering…"
@@ -353,4 +357,34 @@ private fun parseRoomCode(input: String): String? {
     return candidate.replace(Regex("""[\s-]+"""), "").uppercase(java.util.Locale.ROOT)
         .replace('O', '0').replace('I', '1').replace('L', '1')
         .takeIf { it.matches(Regex("[0-9A-Z]{6}")) }
+}
+
+
+/** Long-press the party heading to inspect real local measurements. */
+@Composable
+private fun SyncDebugPanel() {
+    val stats by WestTogether.diagnostics.collectAsState()
+    val (palette, typography) = LocalAppearance.current
+    TogetherCard {
+        BasicText("Sync diagnostics", style = typography.m.color(palette.text))
+        BasicText("RTT: ${stats.rttMs ?: "—"} ms · drift: ${stats.driftMs ?: "—"} ms",
+            style = typography.xs.color(palette.textSecondary))
+        BasicText("Server − monotonic offset: ${stats.offsetMs ?: "—"} ms",
+            style = typography.xs.color(palette.textSecondary))
+        BasicText("Anchor #${stats.seq} · command: ${stats.commandMs ?: "—"} ms · ${stats.state}",
+            style = typography.xs.color(palette.textSecondary))
+        val history = stats.history
+        Canvas(Modifier.fillMaxWidth().height(60.dp)) {
+            val scale = maxOf(200L, history.maxOfOrNull { kotlin.math.abs(it) } ?: 200L).toFloat()
+            drawLine(palette.textSecondary.copy(alpha = .3f), Offset(0f, size.height / 2), Offset(size.width, size.height / 2))
+            if (history.size > 1) for (i in 1 until history.size) {
+                val x0 = size.width * (i - 1) / (history.size - 1)
+                val x1 = size.width * i / (history.size - 1)
+                val y0 = size.height / 2 - history[i-1] / scale * size.height / 2
+                val y1 = size.height / 2 - history[i] / scale * size.height / 2
+                drawLine(palette.accent, Offset(x0, y0), Offset(x1, y1), strokeWidth = 1.5.dp.toPx())
+            }
+        }
+        BasicText("Position drift history (not measured speaker latency)", style = typography.xs.color(palette.textSecondary))
+    }
 }
