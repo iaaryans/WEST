@@ -1,0 +1,4 @@
+WEST v0.5.27
+• Optional Cloudflare gateway for Together previews and WebSocket transport.
+• Direct Render fallback with the existing room authority.
+• Existing Gemini, storage and release signing improvements preserved.

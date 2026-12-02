@@ -43,6 +43,7 @@ jobs:
           KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
           KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
           KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
+          WEST_GATEWAY_URL: ${{ vars.WEST_GATEWAY_URL }}
         run: ./gradlew --no-daemon --stacktrace :app:assembleRelease
       - name: Verify signed release
         shell: bash
