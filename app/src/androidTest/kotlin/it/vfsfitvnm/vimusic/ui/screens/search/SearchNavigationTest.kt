@@ -103,6 +103,9 @@ class SearchNavigationTest {
             Database.insert(SearchQuery(query = "Moonlight Sonata"))
             click("Search")
             click("Advanced filters")
+            find("filter dialog") { it.text?.toString() == "Search filters" }
+            click("History")
+            click("Done")
             find("advanced search controls") { it.text?.toString() == "Clear filters" }
             find("Smart search input") { it.isEditable }.performAction(AccessibilityNodeInfo.ACTION_CLICK)
             find("focused smart input") {
