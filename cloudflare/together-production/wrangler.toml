@@ -1,4 +1,5 @@
-# The candidate route is reachable. The handler denies public admission.
+# Live production configuration (v0.5.29). Public admission is intentional.
+# Deploy only to the named production Worker after owner review. For protected tests or emergency disablement, explicitly use WEST_PUBLIC_ENABLED=false and verify the active route.
 # Optional WEST_RUNTIME_TEST_KEY and WEST_RUNTIME_TEST_UNTIL must be runtime secrets, never committed.
 name = "west-together-production"
 main = "worker.mjs"
@@ -7,7 +8,7 @@ workers_dev = true
 preview_urls = false
 
 [vars]
-WEST_PUBLIC_ENABLED = "false"
+WEST_PUBLIC_ENABLED = "true"
 
 [[durable_objects.bindings]]
 name = "WEST_PUBLIC_ROOMS"
