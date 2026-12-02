@@ -27,8 +27,8 @@ object AppUpdateManager {
     const val PREF_LAST_CHECK_MS = "westUpdateLastCheckMs"
     const val PREF_AUTO_CHECK = "westUpdateAutoCheck"
 
-    const val FOREGROUND_POLL_MS = 120_000L
-    private const val MIN_AUTO_CHECK_GAP_MS = 15_000L
+    const val FOREGROUND_POLL_MS = 600_000L
+    private const val MIN_AUTO_CHECK_GAP_MS = 120_000L
     private const val RATE_LIMIT_BACKOFF_MS = 15 * 60_000L
 
     private val scope =

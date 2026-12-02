@@ -68,6 +68,7 @@ internal object SmartQueueRanker {
         if (selected.id.isBlank()) return emptyList()
         val related = visible.asSequence()
             .filter { it.id.isNotBlank() && it.id != selected.id && sharesArtist(selected.artist, it.artist) }
+            .filter { version(it.title).isEmpty() || version(it.title) == version(selected.title) }
             .filterNot { normalize(it.title).isNotEmpty() && normalize(it.title) == normalize(selected.title) }
             .distinctBy { it.id }.take(2).toList()
         return listOf(selected) + related
