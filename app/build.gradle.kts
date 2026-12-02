@@ -12,8 +12,8 @@ android {
         minSdk = 21
         targetSdk = 34
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
-        versionCode = 40
-        versionName = "0.5.25"
+        versionCode = 41
+        versionName = "0.5.26"
     }
 
     splits {
@@ -26,13 +26,15 @@ android {
     namespace = "it.vfsfitvnm.vimusic"
 
     val keystoreFile = file("${rootDir}/release.keystore")
+    val signingReady = keystoreFile.exists() && listOf("KEYSTORE_PASSWORD", "KEY_ALIAS", "KEY_PASSWORD")
+        .all { !System.getenv(it).isNullOrBlank() }
     signingConfigs {
         create("release") {
-            if (keystoreFile.exists()) {
+            if (signingReady) {
                 storeFile = keystoreFile
-                storePassword = System.getenv("KEYSTORE_PASSWORD") ?: "westmusic123"
-                keyAlias = System.getenv("KEY_ALIAS") ?: "westkey"
-                keyPassword = System.getenv("KEY_PASSWORD") ?: "westmusic123"
+                storePassword = System.getenv("KEYSTORE_PASSWORD")
+                keyAlias = System.getenv("KEY_ALIAS")
+                keyPassword = System.getenv("KEY_PASSWORD")
                 enableV1Signing = true
                 enableV2Signing = true
                 enableV3Signing = true
@@ -52,7 +54,7 @@ android {
             isMinifyEnabled = true
             isShrinkResources = true
             manifestPlaceholders["appName"] = "WEST"
-            if (keystoreFile.exists()) {
+            if (signingReady) {
                 signingConfig = signingConfigs.getByName("release")
             }
             proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
@@ -89,6 +91,15 @@ android {
     kotlinOptions {
         freeCompilerArgs += "-Xcontext-receivers"
         jvmTarget = "1.8"
+    }
+}
+
+tasks.matching { it.name in setOf("packageRelease", "bundleRelease", "assembleRelease") }.configureEach {
+    doFirst {
+        require(rootProject.file("release.keystore").exists() &&
+            listOf("KEYSTORE_PASSWORD", "KEY_ALIAS", "KEY_PASSWORD").all { !System.getenv(it).isNullOrBlank() }) {
+            "Release signing requires the existing keystore and all three signing environment variables."
+        }
     }
 }
 

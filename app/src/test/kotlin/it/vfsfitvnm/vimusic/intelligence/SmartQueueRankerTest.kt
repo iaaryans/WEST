@@ -88,6 +88,24 @@ class SmartQueueRankerTest {
         assertEquals("related", SmartQueueRanker.radioQueue(candidates, current, emptySet(), SmartQueueRanker.Signals(style = "Discover")).first().id)
     }
 
+    @Test fun unsolicitedKaraokeDoesNotBeatOriginalCandidate() {
+        val current = SmartQueueRanker.Track("seed", "A song", "Artist")
+        val candidates = listOf(
+            SmartQueueRanker.Track("karaoke", "Other song (Karaoke)", "Artist"),
+            SmartQueueRanker.Track("original", "Other song", "Artist")
+        )
+        assertEquals("original", SmartQueueRanker.radioQueue(candidates, current, emptySet(),
+            SmartQueueRanker.Signals()).first().id)
+    }
+
+    @Test fun strongScriptMismatchLosesToMatchingScript() {
+        val current = SmartQueueRanker.Track("seed", "दिल की बात", "Artist")
+        val candidates = listOf(SmartQueueRanker.Track("other", "أغنية جميلة", "Other"),
+            SmartQueueRanker.Track("matching", "प्यार का गीत", "Different"))
+        assertEquals("matching", SmartQueueRanker.radioQueue(candidates, current, emptySet(),
+            SmartQueueRanker.Signals()).first().id)
+    }
+
     @Test fun emptyAndInvalidInputsDoNotCrash() {
         assertTrue(SmartQueueRanker.searchQueue(track(""), listOf(track("a"))).isEmpty())
         assertTrue(SmartQueueRanker.radioQueue(emptyList(), null, emptySet(), SmartQueueRanker.Signals()).isEmpty())

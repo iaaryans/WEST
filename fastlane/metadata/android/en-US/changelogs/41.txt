@@ -1,0 +1,6 @@
+WEST v0.5.26
+• Refined Smart Queue ranking for title variants and writing-system context.
+• Optional AI-assisted music search via Render with server-side credentials.
+• Reduced default image and audio cache limits with total usage display.
+• Release signing requires explicit credentials.
+• Existing WEST Together and Render routing unchanged.
