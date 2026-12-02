@@ -1,6 +1,7 @@
 import {DurableObject} from "cloudflare:workers";
 import {create,join,leave,view,control,name,RoomError} from "../together-v2/room.mjs";
 import {route,newCode,GRACE,schedule,sweep} from "./admission.mjs";
+import {productionControl} from "./playback.mjs";
 const LIMIT=16384;
 const json=(data,status=200)=>new Response(JSON.stringify(data),{status,headers:{"content-type":"application/json","cache-control":"no-store"}});
 const fail=(status,error)=>json({error},status);
@@ -91,7 +92,7 @@ export class WestPublicRoom extends DurableObject{
   if(f?.type==="ping"){this.send(ws,{type:"pong",clientMs:Number.isSafeInteger(f.clientMs)?f.clientMs:null,serverMs:now});return;}
   if(f?.type==="sync"){this.send(ws,{type:"state",room:this.snapshot(s)});return;}
   if(f?.type!=="control")throw new RoomError("unsupported_frame");
-  const n=control(s,a.memberId,f,now);await this.persist(n);this.publish(n);
+  const n=productionControl(s,a.memberId,f,now);await this.persist(n);this.publish(n);
  }catch(e){this.send(ws,{type:"error",error:e instanceof RoomError?e.message:"internal_error"});}});}
  disconnected(ws){return this.run(async()=>{
   const a=ws.deserializeAttachment();if(!a||a.revoked||this.online(ws).has(a.memberId))return;

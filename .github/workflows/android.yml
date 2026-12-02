@@ -10,6 +10,7 @@ on:
       - west-cloudflare-v0.5.27
       - west-reliability-v0.5.28
       - west-together-v0.5.29-android-test
+      - west-together-v0.5.29-production
     tags:
       - 'v*'
   pull_request:
@@ -24,6 +25,7 @@ jobs:
     env:
       WEST_GATEWAY_URL: ${{ vars.WEST_GATEWAY_URL }}
       WEST_TOGETHER_TEST: ${{ github.ref_name == 'west-together-v0.5.29-android-test' && 'true' || 'false' }}
+      WEST_TOGETHER_V2_URL: ${{ github.ref_name == 'west-together-v0.5.29-production' && 'https://west-together-production.adarshsingh9025.workers.dev' || '' }}
     steps:
       - name: Check out WEST source
         uses: actions/checkout@v4

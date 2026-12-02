@@ -65,7 +65,7 @@ fun WestTogetherDialog(inviteServer: String? = null, inviteCode: String? = null,
         return
     }
     var showDiagnostics by remember { mutableStateOf(false) }
-    val server = WestTogether.DEFAULT_SERVER
+    val server = WestTogether.preferredServer
     var nickname by rememberSaveable { mutableStateOf(prefs.getString("nickname", "").orEmpty()) }
     var code by rememberSaveable(inviteCode) { mutableStateOf(inviteCode.orEmpty()) }
     var mode by rememberSaveable(inviteCode) { mutableStateOf(if (inviteCode.isNullOrBlank()) "landing" else "join") }
@@ -73,8 +73,9 @@ fun WestTogetherDialog(inviteServer: String? = null, inviteCode: String? = null,
     var preview by remember { mutableStateOf<WestTogether.Preview?>(null) }
     var previewBusy by remember { mutableStateOf(false) }
     var previewError by remember { mutableStateOf("") }
-    val roomCode = parseRoomCode(code)
-    LaunchedEffect(roomCode) { preview = null; previewError = "" }
+    val joinServer = togetherInviteAuthority(code, inviteServer, server)
+    val roomCode = parseRoomCode(code, joinServer)
+    LaunchedEffect(roomCode, joinServer) { preview = null; previewError = "" }
     val (palette, typography) = LocalAppearance.current
     val back: () -> Unit = {
         if (room.code.isBlank() && mode != "landing" && !room.busy && !previewBusy) { mode = "landing"; preview = null }
@@ -174,12 +175,12 @@ fun WestTogetherDialog(inviteServer: String? = null, inviteCode: String? = null,
                                 previewBusy = true
                                 previewError = ""
                                 scope.launch {
-                                    try { preview = WestTogether.preview(target) }
+                                    try { preview = WestTogether.preview(target, joinServer) }
                                     catch (cancel: CancellationException) { throw cancel }
                                     catch (failure: Exception) { previewError = failure.message ?: "Couldn't find party." }
                                     finally { previewBusy = false }
                                 }
-                            } else WestTogether.enter(context, server, nickname.trim(), if (mode == "join") roomCode else null, capacity)
+                            } else WestTogether.enter(context, if (mode == "join") joinServer else server, nickname.trim(), if (mode == "join") roomCode else null, capacity)
                         }
                     }
                     if (room.status.isNotBlank()) BasicText(togetherStatus(room.status),
@@ -208,7 +209,7 @@ fun WestTogetherDialog(inviteServer: String? = null, inviteCode: String? = null,
                                 BasicText(room.code, style = typography.l.color(palette.text).copy(fontWeight = FontWeight.Bold, letterSpacing = 2.sp))
                             }
                             BasicText("Copy", Modifier.clip(RoundedCornerShape(12.dp)).background(palette.glassSurface)
-                                .clickable(role = Role.Button) { clipboard.setText(AnnotatedString(room.code)) }.padding(12.dp),
+                                .clickable(role = Role.Button) { clipboard.setText(AnnotatedString(if (room.server == WestTogether.DEFAULT_SERVER && WestTogether.v2Origin.isNotEmpty()) "LEGACY-${room.code}" else room.code)) }.padding(12.dp),
                                 style = typography.xs.color(palette.text))
                         }
                         if (room.track.isNotBlank()) {
@@ -222,7 +223,10 @@ fun WestTogetherDialog(inviteServer: String? = null, inviteCode: String? = null,
                             }
                         }
                         TogetherAction("Invite friends", primary = true) {
-                            val text = "Join my WEST Together session!\n${server.trimEnd('/')}/invite/${room.code}\nRoom: ${room.code}"
+                            val link = if (room.server == WestTogether.DEFAULT_SERVER) "${room.server}/invite/${room.code}"
+                                else "west://party/${room.code}?server=${android.net.Uri.encode(room.server)}"
+                            val prefix = if (room.server == WestTogether.DEFAULT_SERVER && WestTogether.v2Origin.isNotEmpty()) "LEGACY-" else ""
+                            val text = "Join my WEST Together session!\n$link\nRoom: $prefix${room.code}"
                             context.startActivity(Intent.createChooser(Intent(Intent.ACTION_SEND)
                                 .setType("text/plain").putExtra(Intent.EXTRA_TEXT, text), "Invite friends"))
                         }
@@ -494,11 +498,30 @@ private val roomInvite = Regex(
     RegexOption.IGNORE_CASE
 )
 
-private fun parseRoomCode(input: String): String? {
-    val candidate = roomInvite.find(input)?.groupValues?.get(1) ?: input.trim()
-    return candidate.replace(Regex("""[\s-]+"""), "").uppercase(java.util.Locale.ROOT)
-        .replace('O', '0').replace('I', '1').replace('L', '1')
+private fun togetherInviteAuthority(input: String, inviteServer: String?, defaultServer: String): String {
+    val legacy = WestTogether.DEFAULT_SERVER
+    val v2 = WestTogether.v2Origin
+    if (input.trim().startsWith("LEGACY-", ignoreCase = true) || input.contains("$legacy/invite/", ignoreCase = true)) return legacy
+    val deepLink = roomInvite.find(input)?.value
+    if (deepLink != null && deepLink.startsWith("west://", ignoreCase = true)) {
+        val full = input.substring(input.indexOf(deepLink)).takeWhile { !it.isWhitespace() }
+        val requested = runCatching { android.net.Uri.parse(full).getQueryParameter("server") }.getOrNull()
+        if (requested != null) return requested
+        return legacy
+    }
+    if (inviteServer == legacy || (v2.isNotEmpty() && inviteServer == v2)) return inviteServer
+    return defaultServer
+}
+
+private fun parseRoomCode(input: String, base: String): String? {
+    if (base != WestTogether.DEFAULT_SERVER && base != WestTogether.v2Origin) return null
+    val raw = input.trim()
+    val candidate = roomInvite.find(raw)?.groupValues?.get(1)
+        ?: if (raw.startsWith("LEGACY-", ignoreCase = true)) raw.substring(7) else raw
+    val normalized = candidate.replace(Regex("""[\s-]+"""), "").uppercase(java.util.Locale.ROOT)
+    return if (base == WestTogether.DEFAULT_SERVER) normalized.replace('O', '0').replace('I', '1').replace('L', '1')
         .takeIf { it.matches(Regex("[0-9A-Z]{6}")) }
+    else normalized.takeIf { it.matches(Regex("[A-HJ-NP-Z2-9]{6}")) }
 }
 
 

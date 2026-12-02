@@ -26,6 +26,11 @@ import kotlin.math.abs
 object WestTogether {
     const val DEFAULT_SERVER = "https://west-together.onrender.com"
     private val gateway = BuildConfig.WEST_GATEWAY_URL
+    val v2Origin = BuildConfig.WEST_TOGETHER_V2_URL
+    val preferredServer get() = v2Origin.ifEmpty { DEFAULT_SERVER }
+    private var authorityEpoch: String? = null
+    private fun isV2(base: String) = v2Origin.isNotEmpty() && base == v2Origin
+    private val v2Code = Regex("[A-HJ-NP-Z2-9]{6}")
     private var socketBase = DEFAULT_SERVER
     private val edgeRead = OkHttpClient.Builder().callTimeout(5, TimeUnit.SECONDS)
         .retryOnConnectionFailure(false).followRedirects(false).followSslRedirects(false).build()
@@ -48,12 +53,16 @@ object WestTogether {
                     val capacity: Int = 5, val connectedMembers: Set<String> = emptySet(),
                     val upcoming: List<QueueEntry> = emptyList(), val activity: List<String> = emptyList(),
                     val latencyMs: Long? = null, val playing: Boolean = false,
-                    val autoplay: Boolean = false, val buffering: Boolean = false, val adjusting: Boolean = false)
+                    val autoplay: Boolean = false, val buffering: Boolean = false, val adjusting: Boolean = false,
+                    val server: String = DEFAULT_SERVER)
     data class QueueEntry(val index: Int, val id: String, val title: String, val artist: String)
     data class Preview(val code: String, val host: String, val members: Int, val capacity: Int, val full: Boolean)
-    suspend fun preview(code: String): Preview = withContext(Dispatchers.IO) {
-        require(code.matches(Regex("[A-Z0-9]{6}"))) { "Enter a valid room code." }
-        previewResponse("/api/parties/$code/preview").use { response ->
+    suspend fun preview(code: String, base: String = DEFAULT_SERVER): Preview = withContext(Dispatchers.IO) {
+        require(base == DEFAULT_SERVER || isV2(base)) { "Unsupported room server." }
+        require(code.matches(if (isV2(base)) v2Code else Regex("[A-Z0-9]{6}"))) { "Enter a valid room code." }
+        val response = if (isV2(base)) edgeRead.newCall(Request.Builder().url(base + "/v2/rooms/$code/preview").build()).execute()
+            else previewResponse("/api/parties/$code/preview")
+        response.use { response ->
             val data = runCatching { JSONObject(response.body?.string().orEmpty()) }.getOrNull()
             if (!response.isSuccessful) error(when (response.code) {
                 404 -> "Party not found or expired."
@@ -364,6 +373,10 @@ object WestTogether {
             return
         }
         val state = playback ?: run { clearPending(); return }
+        if (session?.let { isV2(it.base) } == true) {
+            publishV2(p, state)
+            return
+        }
         val basePlayback = state.optLong("seq", 0L)
         val baseQueue = queueSeq.coerceAtLeast(0L)
         var playbackControls = 0
@@ -400,6 +413,33 @@ object WestTogether {
         awaitPlayback = basePlayback + playbackControls
         awaitQueue = baseQueue + queueControls
         if (playbackControls == 0 && queueControls == 0) clearPending() else acknowledge()
+    }
+
+    private fun publishV2(p: Player, state: JSONObject) {
+        val current = p.currentMediaItemIndex.coerceAtLeast(0)
+        val start = (current - 8).coerceAtLeast(0)
+        val indices = (start until minOf(p.mediaItemCount, start + 25)).filter {
+            p.getMediaItemAt(it).mediaId.matches(Regex("[A-Za-z0-9_-]{11}"))
+        }
+        val index = indices.indexOf(current)
+        val position = p.currentPosition.coerceAtLeast(0L)
+        if (index < 0 || !PartySyncPolicy.validPosition(position, p.duration)) { clearPending(); return }
+        val ids = indices.map { p.getMediaItemAt(it).mediaId }
+        val playing = p.playWhenReady
+        if (ids == cachedQueueIds && index == state.optInt("queueIndex") &&
+            state.optBoolean("isPlaying") == playing && (!clockSynced || abs(position - targetPosition(state)) <= 650L)) {
+            clearPending(); return
+        }
+        val items = JSONArray()
+        indices.forEach { i ->
+            val track = p.getMediaItemAt(i).track()
+            if (i == current && p.duration in 1L..86_400_000L) track.put("durationMs", p.duration)
+            items.put(track)
+        }
+        awaitPlayback = state.optLong("seq", 0L) + 1L
+        awaitQueue = queueSeq
+        if (!sendControl("publishPlayback", JSONObject().put("queue", items).put("queueIndex", index)
+                .put("positionMs", position).put("isPlaying", playing))) clearPending()
     }
 
     private fun targetPosition(state: JSONObject): Long =
@@ -443,13 +483,13 @@ object WestTogether {
         appContext = context.applicationContext
         val base = address.trim().trimEnd('/')
         val url = base.toHttpUrlOrNull()
-        if (base != DEFAULT_SERVER || url == null || !url.isHttps || url.username.isNotEmpty() || url.password.isNotEmpty() ||
+        if ((base != DEFAULT_SERVER && !isV2(base)) || url == null || !url.isHttps || url.username.isNotEmpty() || url.password.isNotEmpty() ||
             url.encodedPath != "/" || url.query != null || url.fragment != null || nickname.isBlank()) {
             mutable.value = Room(status = "Enter an HTTPS server address and nickname")
             return
         }
         val normalized = code?.trim()?.uppercase(java.util.Locale.ROOT)
-        if (normalized != null && !normalized.matches(Regex("[A-Z0-9]{6}"))) {
+        if (normalized != null && !normalized.matches(if (isV2(base)) v2Code else Regex("[A-Z0-9]{6}"))) {
             mutable.value = Room(status = "Enter a six-character room code")
             return
         }
@@ -467,7 +507,7 @@ object WestTogether {
                 // a room-creation POST that might already have succeeded.
                 mutable.value = mutable.value.copy(status = "Getting Together ready…")
                 withContext(Dispatchers.IO) {
-                    http.newCall(Request.Builder().url(base + "/healthz").build()).execute().use {
+                    (if (isV2(base)) edgeRead else http).newCall(Request.Builder().url(base + if (isV2(base)) "/v2/health" else "/healthz").build()).execute().use {
                         if (!it.isSuccessful) error("Server is waking up. Try again shortly.")
                     }
                 }
@@ -475,10 +515,12 @@ object WestTogether {
                 mutable.value = mutable.value.copy(status = "Connecting…")
                 val body = JSONObject().put("userId", id).put("deviceId", id).put("displayName", nickname.trim().take(40))
                 if (normalized == null) body.put("maxMembers", capacity.coerceIn(2, 10))
-                val endpoint = if (normalized == null) "/api/parties" else "/api/parties/$normalized/join"
+                val endpoint = if (isV2(base)) {
+                    if (normalized == null) "/v2/rooms" else "/v2/rooms/$normalized/join"
+                } else if (normalized == null) "/api/parties" else "/api/parties/$normalized/join"
                 val request = Request.Builder().url(base + endpoint).post(body.toString().toRequestBody("application/json".toMediaType())).build()
                 val result = withContext(Dispatchers.IO) {
-                    http.newCall(request).execute().use {
+                    (if (isV2(base)) edgeRead else http).newCall(request).execute().use {
                         val data = runCatching { JSONObject(it.body?.string().orEmpty()) }.getOrNull()
                         if (!it.isSuccessful) error(when (it.code) {
                             404 -> "Room not found or expired. Check the invitation."
@@ -490,9 +532,12 @@ object WestTogether {
                     }
                 }
                 if (attempt != generation) return@launch
-                val s = Session(base, result.getString("code"), result.getString("token"), result.getJSONObject("you").getString("memberId"))
+                val v2Room = if (isV2(base)) result.getJSONObject("room") else null
+                val s = if (v2Room != null) Session(base, v2Room.getString("roomId"), result.getString("token"), result.getString("memberId"))
+                    else Session(base, result.getString("code"), result.getString("token"), result.getJSONObject("you").getString("memberId"))
+                authorityEpoch = v2Room?.getString("epoch")
                 session = s
-                socketBase = gateway.ifEmpty { DEFAULT_SERVER }
+                socketBase = if (isV2(base)) base else gateway.ifEmpty { DEFAULT_SERVER }
                 lastResumeStamp = 0L
                 saveResume()
                 playback = null
@@ -540,7 +585,9 @@ object WestTogether {
                     it.repeatMode = Player.REPEAT_MODE_OFF
                     it.shuffleModeEnabled = false
                 }
-                mutable.value = Room(code = s.code, status = "Connecting…")
+                mutable.value = Room(code = s.code, status = "Connecting…", server = s.base)
+                if (v2Room != null) applyV2Snapshot(v2Room)
+                if (v2Room != null && normalized != null) player?.pause()
                 result.optJSONObject("party")?.let { snapshot ->
                     updateMembers(snapshot)
                     snapshot.optJSONObject("queue")?.let(::updateQueue)
@@ -558,8 +605,8 @@ object WestTogether {
     }
 
     private fun connect(s: Session, attempt: Int) {
-        diagnosticsMutable.value = diagnosticsMutable.value.copy(route = if (socketBase == DEFAULT_SERVER) "Render direct" else "Cloudflare")
-        val request = Request.Builder().url(socketBase + "/ws/parties/" + s.code)
+        diagnosticsMutable.value = diagnosticsMutable.value.copy(route = if (isV2(s.base)) "Cloudflare Durable Objects" else if (socketBase == DEFAULT_SERVER) "Render direct" else "Cloudflare")
+        val request = Request.Builder().url(socketBase + if (isV2(s.base)) "/v2/rooms/${s.code}/socket" else "/ws/parties/${s.code}")
             .header("Authorization", "Bearer " + s.token).build()
         lastFrameAt = SystemClock.elapsedRealtime()
         val client = if (socketBase == DEFAULT_SERVER) http else edgeSocket
@@ -604,7 +651,7 @@ object WestTogether {
             override fun onFailure(ws: WebSocket, t: Throwable, response: Response?) {
                 scope.launch {
                     if (generation == attempt && socket == ws) {
-                        if (socketBase == DEFAULT_SERVER && (response?.code == 401 || response?.code == 404)) {
+                        if ((isV2(s.base) || socketBase == DEFAULT_SERVER) && response?.code in listOf(401, 403, 404)) {
                             leave(false)
                             mutable.value = Room(status = "Room not found or expired. Check the invitation.")
                         } else lost(s, attempt)
@@ -612,13 +659,18 @@ object WestTogether {
                 }
             }
             override fun onClosed(ws: WebSocket, code: Int, reason: String) {
-                scope.launch { if (generation == attempt && socket == ws) lost(s, attempt) }
+                scope.launch {
+                    if (generation != attempt || socket != ws) return@launch
+                    if (isV2(s.base) && code in listOf(4001, 4003, 4004)) {
+                        leave(false); mutable.value = Room(status = "Session ended")
+                    } else lost(s, attempt)
+                }
             }
         })
     }
     private fun lost(s: Session, attempt: Int) {
         // Switch transport only; the same Render room and token are retained.
-        socketBase = if (socketBase == DEFAULT_SERVER && gateway.isNotEmpty()) gateway else DEFAULT_SERVER
+        if (!isV2(s.base)) socketBase = if (socketBase == DEFAULT_SERVER && gateway.isNotEmpty()) gateway else DEFAULT_SERVER
         correction?.cancel()
         clockBatch?.cancel()
         scheduled?.cancel()
@@ -629,7 +681,10 @@ object WestTogether {
         preloadId = null
         publishJob?.cancel()
         autoplayJob?.cancel()
-        player?.let { speed(it, 1f) }
+        player?.let { p ->
+            speed(p, 1f)
+            if (isV2(s.base)) { applying = true; try { p.pause() } finally { applying = false } }
+        }
         updateSyncUi(false, false)
         clearPending()
         bestRtt = Long.MAX_VALUE
@@ -649,6 +704,10 @@ object WestTogether {
         }
     }
     private fun receive(frame: JSONObject) {
+        if (session?.let { isV2(it.base) } == true && frame.optString("type") in listOf("welcome", "state")) {
+            receiveV2(frame)
+            return
+        }
         when (frame.optString("type")) {
             "pong" -> {
                 val now = SystemClock.elapsedRealtime()
@@ -724,6 +783,44 @@ object WestTogether {
             }
         }
     }
+    private fun applyV2Snapshot(snapshot: JSONObject): Boolean {
+        val s = session ?: return false
+        if (snapshot.optString("roomId") != s.code || snapshot.optString("epoch") != authorityEpoch ||
+            snapshot.optLong("seq", -1L) < (playback?.optLong("seq", -1L) ?: -1L)) return false
+        val members = snapshot.getJSONArray("members")
+        val online = snapshot.optJSONArray("connectedMembers") ?: JSONArray()
+        val connected = (0 until online.length()).map { online.getString(it) }.toSet()
+        val normalized = JSONArray()
+        for (i in 0 until members.length()) {
+            val m = members.getJSONObject(i)
+            normalized.put(JSONObject().put("memberId", m.getString("id"))
+                .put("displayName", m.optString("displayName")).put("isHost", m.optBoolean("isHost"))
+                .put("connected", m.getString("id") in connected))
+        }
+        if ((0 until members.length()).none { members.getJSONObject(it).optString("id") == s.member }) {
+            leave(false); mutable.value = Room(status = "Session ended"); return false
+        }
+        updateMembers(JSONObject().put("members", normalized).put("hostOnlyControl", snapshot.getBoolean("hostOnly"))
+            .put("maxMembers", snapshot.getInt("maxMembers")))
+        updateQueue(JSONObject().put("seq", snapshot.getLong("queueSeq")).put("items", snapshot.getJSONArray("queue")))
+        playback = snapshot
+        if (!mutable.value.hostOnly || mutable.value.host) locallyPaused = false
+        refreshPartyPlayback()
+        return true
+    }
+
+    private fun receiveV2(frame: JSONObject) {
+        val snapshot = frame.getJSONObject("room")
+        if (frame.optString("type") == "welcome") {
+            disconnectedAt = 0L; retryDelay = 1000L; clearPending()
+        }
+        val previous = playback?.optLong("seq", -1L) ?: -1L
+        if (!applyV2Snapshot(snapshot)) return
+        mutable.value = mutable.value.copy(status = "Connected")
+        acknowledge()
+        reconcile(snapshot.getLong("seq") > previous)
+    }
+
     private fun updateMembers(obj: JSONObject) {
         val members = obj.optJSONArray("members") ?: return
         val list = (0 until members.length()).map { members.getJSONObject(it) }
@@ -908,10 +1005,29 @@ object WestTogether {
                 .setArtworkUri(optString("thumbnailUrl").takeIf { it.startsWith("https://") }?.let(Uri::parse)).build()).build()
     }
     private fun MediaItem.track() = JSONObject().put("videoId", mediaId)
-        .put("title", mediaMetadata.title?.toString().orEmpty()).put("artist", mediaMetadata.artist?.toString().orEmpty())
+        .put("title", mediaMetadata.title?.toString()?.take(300)?.ifBlank { "Track" } ?: "Track").put("artist", mediaMetadata.artist?.toString()?.take(200).orEmpty())
         .put("thumbnailUrl", mediaMetadata.artworkUri?.toString())
-    private fun send(value: JSONObject): Boolean = socket?.send(value.toString()) == true
+    private fun send(value: JSONObject): Boolean {
+        if (session?.let { isV2(it.base) } == true) {
+            when (value.optString("type")) {
+                "report", "ready" -> return false
+                "syncQueue" -> value.put("type", "sync")
+            }
+        }
+        return socket?.send(value.toString()) == true
+    }
     private fun sendControl(action: String, fields: JSONObject): Boolean {
+        if (session?.let { isV2(it.base) } == true) {
+            val state = playback ?: return false
+            val epoch = authorityEpoch ?: return false
+            if (action == "queueMove") fields.put("from", fields.optInt("fromIndex", -1)).put("to", fields.optInt("toIndex", -1))
+            if (action == "queueRemove" && !fields.has("index")) {
+                val id = fields.optString("videoId")
+                val index = ((state.optInt("queueIndex", -1) + 1) until queue.length()).firstOrNull { queue.optJSONObject(it)?.optString("videoId") == id } ?: return false
+                fields.put("index", index)
+            }
+            return send(fields.put("type", "control").put("action", action).put("epoch", epoch).put("expectedSeq", state.getLong("seq")))
+        }
         if (action in listOf("play", "pause", "seek", "next", "previous", "setTrack")) {
             val version = playback?.optLong("seq", -1L) ?: -1L
             if (version >= 0L) fields.put("expectedVersion", version)
@@ -939,6 +1055,7 @@ object WestTogether {
         ++generation
         val s = session
         session = null
+        authorityEpoch = null
         correction?.cancel(); clockBatch?.cancel(); reconnect?.cancel(); scheduled?.cancel(); publishJob?.cancel(); autoplayJob?.cancel(); preloadJob?.cancel()
         diagnosticsMutable.value = SyncDiagnostics()
         lastCommandAt = 0L
@@ -972,7 +1089,7 @@ object WestTogether {
             focusLost = false
             if (notify) scope.launch(Dispatchers.IO) {
                 runCatching {
-                    http.newCall(Request.Builder().url(s.base + "/api/parties/" + s.code + "/leave")
+                    (if (isV2(s.base)) edgeRead else http).newCall(Request.Builder().url(s.base + if (isV2(s.base)) "/v2/rooms/${s.code}/leave" else "/api/parties/${s.code}/leave")
                         .header("Authorization", "Bearer " + s.token).post("".toRequestBody()).build()).execute().close()
                 }
             }
