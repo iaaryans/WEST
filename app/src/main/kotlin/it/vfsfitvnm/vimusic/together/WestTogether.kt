@@ -1,5 +1,6 @@
 package it.vfsfitvnm.vimusic.together
 
+import it.vfsfitvnm.vimusic.BuildConfig
 import android.content.Context
 import android.net.Uri
 import android.os.SystemClock
@@ -24,6 +25,24 @@ import kotlin.math.abs
 /** Server-authoritative rooms. All player access happens on its main looper. */
 object WestTogether {
     const val DEFAULT_SERVER = "https://west-together.onrender.com"
+    private val gateway = BuildConfig.WEST_GATEWAY_URL
+    private var socketBase = DEFAULT_SERVER
+    private val edgeRead = OkHttpClient.Builder().callTimeout(5, TimeUnit.SECONDS)
+        .retryOnConnectionFailure(false).followRedirects(false).followSslRedirects(false).build()
+    private val edgeSocket = OkHttpClient.Builder().connectTimeout(8, TimeUnit.SECONDS).readTimeout(10, TimeUnit.SECONDS)
+        .pingInterval(15, TimeUnit.SECONDS).retryOnConnectionFailure(false)
+        .followRedirects(false).followSslRedirects(false).build()
+
+    private fun previewResponse(path: String): Response {
+        if (gateway.isNotEmpty()) {
+            try {
+                val response = edgeRead.newCall(Request.Builder().url(gateway + path).build()).execute()
+                if (response.isSuccessful) return response
+                response.close()
+            } catch (_: java.io.IOException) { /* Safe GET fallback only. */ }
+        }
+        return http.newCall(Request.Builder().url(DEFAULT_SERVER + path).build()).execute()
+    }
     data class Room(val code: String = "", val status: String = "", val members: List<Pair<String, String>> = emptyList(),
                     val host: Boolean = false, val hostOnly: Boolean = false, val track: String = "", val busy: Boolean = false,
                     val capacity: Int = 5, val connectedMembers: Set<String> = emptySet(),
@@ -34,7 +53,7 @@ object WestTogether {
     data class Preview(val code: String, val host: String, val members: Int, val capacity: Int, val full: Boolean)
     suspend fun preview(code: String): Preview = withContext(Dispatchers.IO) {
         require(code.matches(Regex("[A-Z0-9]{6}"))) { "Enter a valid room code." }
-        http.newCall(Request.Builder().url("$DEFAULT_SERVER/api/parties/$code/preview").build()).execute().use { response ->
+        previewResponse("/api/parties/$code/preview").use { response ->
             val data = runCatching { JSONObject(response.body?.string().orEmpty()) }.getOrNull()
             if (!response.isSuccessful) error(when (response.code) {
                 404 -> "Party not found or expired."
@@ -472,6 +491,7 @@ object WestTogether {
                 if (attempt != generation) return@launch
                 val s = Session(base, result.getString("code"), result.getString("token"), result.getJSONObject("you").getString("memberId"))
                 session = s
+                socketBase = gateway.ifEmpty { DEFAULT_SERVER }
                 lastResumeStamp = 0L
                 saveResume()
                 playback = null
@@ -537,10 +557,11 @@ object WestTogether {
     }
 
     private fun connect(s: Session, attempt: Int) {
-        val request = Request.Builder().url(s.base + "/ws/parties/" + s.code)
+        val request = Request.Builder().url(socketBase + "/ws/parties/" + s.code)
             .header("Authorization", "Bearer " + s.token).build()
         lastFrameAt = SystemClock.elapsedRealtime()
-        socket = http.newWebSocket(request, object : WebSocketListener() {
+        val client = if (socketBase == DEFAULT_SERVER) http else edgeSocket
+        socket = client.newWebSocket(request, object : WebSocketListener() {
             override fun onOpen(ws: WebSocket, response: Response) {
                 scope.launch {
                     if (generation != attempt || socket != ws) { ws.cancel(); return@launch }
@@ -581,7 +602,7 @@ object WestTogether {
             override fun onFailure(ws: WebSocket, t: Throwable, response: Response?) {
                 scope.launch {
                     if (generation == attempt && socket == ws) {
-                        if (response?.code == 401 || response?.code == 404) {
+                        if (socketBase == DEFAULT_SERVER && (response?.code == 401 || response?.code == 404)) {
                             leave(false)
                             mutable.value = Room(status = "Room not found or expired. Check the invitation.")
                         } else lost(s, attempt)
@@ -594,6 +615,8 @@ object WestTogether {
         })
     }
     private fun lost(s: Session, attempt: Int) {
+        // Switch transport only; the same Render room and token are retained.
+        socketBase = if (socketBase == DEFAULT_SERVER && gateway.isNotEmpty()) gateway else DEFAULT_SERVER
         correction?.cancel()
         clockBatch?.cancel()
         scheduled?.cancel()

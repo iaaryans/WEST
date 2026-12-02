@@ -7,6 +7,7 @@ on:
       - main
       - west-fix
       - west-v0.5.26
+      - west-cloudflare-v0.5.27
     tags:
       - 'v*'
   pull_request:
@@ -18,6 +19,8 @@ jobs:
   build-and-test:
     runs-on: ubuntu-22.04
     timeout-minutes: 90
+    env:
+      WEST_GATEWAY_URL: ${{ vars.WEST_GATEWAY_URL }}
     steps:
       - name: Check out WEST source
         uses: actions/checkout@v4
@@ -49,6 +52,14 @@ jobs:
       - name: Run WEST Together backend regression tests
         working-directory: backend
         run: go test ./...
+
+      - name: Set up Node for gateway tests
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+
+      - name: Test Cloudflare gateway
+        run: node --test cloudflare/src/index.test.mjs
 
       - name: Run mandatory JVM regression tests
         run: ./gradlew --no-daemon --stacktrace -PwestPreview :app:testDebugUnitTest :innertube:test :kugou:test
@@ -180,6 +191,7 @@ jobs:
           KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
           KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
           KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
+          WEST_GATEWAY_URL: ${{ vars.WEST_GATEWAY_URL }}
         run: ./gradlew --no-daemon --stacktrace :app:assembleRelease
 
       - name: Locate the signed release APK

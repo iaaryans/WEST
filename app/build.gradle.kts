@@ -4,6 +4,12 @@ plugins {
     kotlin("kapt")
 }
 
+// Optional public Worker origin, not a secret.
+val westGateway = System.getenv("WEST_GATEWAY_URL").orEmpty().trim().trimEnd('/')
+require(westGateway.isEmpty() || Regex("https://[a-z0-9-]+\\.[a-z0-9-]+\\.workers\\.dev").matches(westGateway)) {
+    "WEST_GATEWAY_URL must be an HTTPS workers.dev origin"
+}
+
 android {
     compileSdk = 34
 
@@ -12,8 +18,9 @@ android {
         minSdk = 21
         targetSdk = 34
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
-        versionCode = 41
-        versionName = "0.5.26"
+        versionCode = 42
+        versionName = "0.5.27"
+        buildConfigField("String", "WEST_GATEWAY_URL", "\"$westGateway\"")
     }
 
     splits {
@@ -67,6 +74,7 @@ android {
 
     buildFeatures {
         compose = true
+        buildConfig = true
     }
 
     // Store DEX entries uncompressed inside the APK (the same packaging the
