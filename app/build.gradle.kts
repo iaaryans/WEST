@@ -10,6 +10,9 @@ require(westGateway.isEmpty() || Regex("https://[a-z0-9-]+\\.[a-z0-9-]+\\.worker
     "WEST_GATEWAY_URL must be an HTTPS workers.dev origin"
 }
 
+// Production rooms use this exact origin. Existing legacy invitations use Render.
+val togetherV2Origin = "https://west-together-production.adarshsingh9025.workers.dev"
+
 android {
     compileSdk = 34
 
@@ -18,8 +21,9 @@ android {
         minSdk = 21
         targetSdk = 34
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
-        versionCode = 43
-        versionName = "0.5.28"
+        versionCode = 45
+        versionName = "0.5.29"
+        buildConfigField("String", "WEST_TOGETHER_V2_URL", "\"$togetherV2Origin\"")
         buildConfigField("String", "WEST_GATEWAY_URL", "\"$westGateway\"")
     }
 

@@ -1,0 +1,33 @@
+name: Together v2 preparation tests
+on:
+  push:
+    branches:
+      - west-together-v0.5.29-prep
+      - west-together-v0.5.29-android-test
+      - west-together-v0.5.29-production
+  pull_request:
+    paths:
+      - 'cloudflare/together-v2/**'
+      - 'cloudflare/together-production/**'
+      - 'cloudflare/tests/**'
+      - '.github/workflows/together-v2-prep.yml'
+permissions:
+  contents: read
+jobs:
+  timeline-and-room:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: node --check cloudflare/together-v2/worker.mjs
+      - run: node --test cloudflare/together-v2/*.test.mjs
+
+      - run: node --check cloudflare/together-production/worker.mjs
+      - run: node --test cloudflare/together-production/*.test.mjs
+
+      - name: Exercise room lifecycle in the local Workers runtime
+        run: |
+          npm install --prefix "$RUNNER_TEMP/west-runtime" --no-audit --no-fund miniflare@4.20250906.1 esbuild@0.25.4
+          NODE_PATH="$RUNNER_TEMP/west-runtime/node_modules" node cloudflare/tests/production-runtime.cjs

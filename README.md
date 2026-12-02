@@ -25,6 +25,8 @@ WEST is a free, ad-free Android music client that streams from YouTube Music. It
 
 No account is required. Your local playlists and listening history stay on the device. Optional analytics are off by default in v0.5.28; Gemini sends explicitly submitted search text to the configured service. Together transmits room and playback information to its backend.
 
+The 0.5.29 candidate adds Together rooms with six-character invitations and a synchronized queue. See the [candidate verification notes](docs/together-production-candidate.md) for its rollout status.
+
 ## Download
 
 | | |

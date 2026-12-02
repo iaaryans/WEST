@@ -2,6 +2,8 @@ name: WEST - Optional Emulator Tests
 
 on:
   workflow_dispatch:
+  push:
+    branches: [west-together-v0.5.29-production]
 
 permissions:
   contents: read

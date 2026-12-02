@@ -1,0 +1,2 @@
+Together 2.0 adds six-character room invitations, shared queues, and synchronized playback.
+Existing legacy room links continue to use their original service.

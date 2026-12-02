@@ -67,11 +67,13 @@ class SearchNavigationTest {
             check(field.performAction(AccessibilityNodeInfo.ACTION_SET_TEXT, Bundle().apply {
                 putCharSequence(AccessibilityNodeInfo.ACTION_ARGUMENT_SET_TEXT_CHARSEQUENCE, term)
             }))
-            click("Pin search")
-            find("pin confirmation") { it.text?.toString() == "Unpin search" }
-            click("Clear")
+            click("Pin")
+            find("pin confirmation") { it.text?.toString() == "Unpin" }
+            click("Clear search")
             find("pinned list") { it.text?.toString() == "Pinned searches" }
             activity.recreate()
+            click("Search")
+            find("restored pinned list") { it.text?.toString() == "Pinned searches" }
             click(term)
             find("result category") { it.text?.toString() == "Songs" }
             find("pinned result") { !it.isEditable && it.text?.toString() == term }
@@ -90,7 +92,7 @@ class SearchNavigationTest {
                 val clipboard = it.getSystemService(android.content.Context.CLIPBOARD_SERVICE) as android.content.ClipboardManager
                 clipboard.setPrimaryClip(android.content.ClipData.newPlainText("query", "  $term  "))
             }
-            click("Paste & search")
+            click("Paste")
             find("result category") { it.text?.toString() == "Songs" }
             find("pasted result") { !it.isEditable && it.text?.toString() == term }
         }
@@ -100,8 +102,11 @@ class SearchNavigationTest {
         ActivityScenario.launch(MainActivity::class.java).use {
             Database.insert(SearchQuery(query = "Moonlight Sonata"))
             click("Search")
-            click("Smart")
-            find("Smart search placeholder") { it.text?.toString() == "Search songs, artists, playlists or lyrics" }
+            click("Advanced filters")
+            find("filter dialog") { it.text?.toString() == "Search filters" }
+            click("History")
+            click("Done")
+            find("advanced search controls") { it.text?.toString() == "Clear filters" }
             find("Smart search input") { it.isEditable }.performAction(AccessibilityNodeInfo.ACTION_CLICK)
             find("focused smart input") {
                 it.isEditable && it.isFocused && it.performAction(AccessibilityNodeInfo.ACTION_SET_TEXT, Bundle().apply {

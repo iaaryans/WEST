@@ -9,6 +9,8 @@ on:
       - west-v0.5.26
       - west-cloudflare-v0.5.27
       - west-reliability-v0.5.28
+      - west-together-v0.5.29-android-test
+      - west-together-v0.5.29-production
     tags:
       - 'v*'
   pull_request:
