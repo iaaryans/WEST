@@ -10,11 +10,12 @@ on:
 permissions:
   contents: read
 jobs:
-  timeline:
+  timeline-and-room:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with:
           node-version: '22'
-      - run: node --test cloudflare/together-v2/timeline.test.mjs
+      - run: node --check cloudflare/together-v2/worker.mjs
+      - run: node --test cloudflare/together-v2/*.test.mjs

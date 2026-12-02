@@ -1,0 +1,11 @@
+# Private staging Worker only. Never replace the live west Worker.
+name = "west-together-staging"
+main = "worker.mjs"
+compatibility_date = "2026-11-01"
+workers_dev = true
+[[durable_objects.bindings]]
+name = "WEST_ROOMS"
+class_name = "WestRoom"
+[[migrations]]
+tag = "v1"
+new_sqlite_classes = ["WestRoom"]

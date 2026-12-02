@@ -1,0 +1,13 @@
+import {test} from "node:test";
+import assert from "node:assert/strict";
+import {create,join,leave,view,control,TTL} from "./room.mjs";
+const h={id:"h",displayName:"Host",isHost:true,joinedAt:1,tokenHash:"secret-h"},g={id:"g",displayName:"Guest",isHost:false,joinedAt:2,tokenHash:"secret-g"};
+const t={videoId:"abcdefghijk",title:"Track",artist:"Artist",durationMs:5000};
+const fresh=()=>create("room","epoch",h,1000);
+const c=(s,action,extra={})=>({epoch:s.epoch,expectedSeq:s.seq,action,...extra});
+test("expiry and secret redaction",()=>{const s=join(fresh(),g);assert.equal(s.expiresAt,1000+TTL);assert.equal(JSON.stringify(view(s,1000)).includes("secret-"),false);});
+test("restorable anchor",()=>{let s=fresh();s=control(s,"h",c(s,"setTrack",{track:t,isPlaying:true}),2000);s=JSON.parse(JSON.stringify(s));assert.equal(view(s,3500).effectivePositionMs,1500);s=control(s,"h",c(s,"pause"),3500);assert.equal(view(s,10000).effectivePositionMs,1500);});
+test("reject replay",()=>{let s=fresh();const cmd=c(s,"setTrack",{track:t});s=control(s,"h",cmd,2000);assert.throws(()=>control(s,"h",cmd,2001),/stale_revision/);});
+test("permissions and explicit handoff",()=>{let s=join(fresh(),g);assert.throws(()=>control(s,"g",c(s,"setTrack",{track:t}),2000),/host_only/);s=leave(s,"h");assert.equal(s.members[0].isHost,true);assert.equal(control(s,"g",c(s,"setTrack",{track:t}),2000).track.videoId,t.videoId);});
+test("queue limits and order",()=>{let s=fresh();s=control(s,"h",c(s,"setQueue",{queue:[t,{...t,title:"B"},{...t,title:"C"}]}),2000);s=control(s,"h",c(s,"queueMove",{from:2,to:1}),2100);assert.equal(s.queue[1].title,"C");assert.throws(()=>control(s,"h",c(s,"queueAdd",{tracks:Array(26).fill(t)}),2100),/invalid_request/);s=control(s,"h",c(s,"next"),2200);assert.equal(s.track.title,"C");});
+test("empty room cannot rejoin",()=>{assert.throws(()=>join(leave(fresh(),"h"),g),/room_closed/);});
