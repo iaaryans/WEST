@@ -9,6 +9,7 @@ import androidx.compose.foundation.text.BasicText
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.*
+import androidx.compose.ui.ExperimentalComposeUiApi
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.platform.LocalClipboardManager
@@ -30,6 +31,7 @@ import org.json.JSONObject
 import kotlin.math.abs
 
 /** Foreground-only, private test UI; does not change the legacy Together protocol. */
+@OptIn(ExperimentalComposeUiApi::class)
 @Composable
 internal fun TogetherStagingDialog(onDismiss: () -> Unit) {
     val client = remember { TogetherStagingClient() }
