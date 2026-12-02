@@ -59,6 +59,11 @@ fun WestTogetherDialog(inviteServer: String? = null, inviteCode: String? = null,
     val scope = rememberCoroutineScope()
     val prefs = remember { context.getSharedPreferences("west_together", 0) }
     val room by WestTogether.room.collectAsState()
+    var stagingOpen by remember { mutableStateOf(false) }
+    if (it.vfsfitvnm.vimusic.BuildConfig.WEST_TOGETHER_TEST && stagingOpen && room.code.isBlank() && !room.busy) {
+        TogetherStagingDialog { stagingOpen = false }
+        return
+    }
     var showDiagnostics by remember { mutableStateOf(false) }
     val server = WestTogether.DEFAULT_SERVER
     var nickname by rememberSaveable { mutableStateOf(prefs.getString("nickname", "").orEmpty()) }
@@ -120,6 +125,10 @@ fun WestTogetherDialog(inviteServer: String? = null, inviteCode: String? = null,
                         TogetherAction("Create a room", enabled = !room.busy, primary = true) { mode = "create" }
                         Spacer(Modifier.height(10.dp))
                         TogetherAction("Join a room", enabled = !room.busy) { mode = "join" }
+                        if (it.vfsfitvnm.vimusic.BuildConfig.WEST_TOGETHER_TEST) {
+                            Spacer(Modifier.height(12.dp))
+                            TogetherAction("Together 2.0 — private test", enabled = !room.busy) { stagingOpen = true }
+                        }
                     } else {
                         BasicText(if (mode == "create") "Create a room" else "Join a room",
                             Modifier.fillMaxWidth().padding(bottom = 6.dp), style = typography.l.color(palette.text).copy(fontWeight = FontWeight.SemiBold))

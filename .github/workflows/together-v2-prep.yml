@@ -3,6 +3,7 @@ on:
   push:
     branches:
       - west-together-v0.5.29-prep
+      - west-together-v0.5.29-android-test
   pull_request:
     paths:
       - 'cloudflare/together-v2/**'

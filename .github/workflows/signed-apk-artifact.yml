@@ -3,6 +3,11 @@ on:
   push:
     branches: [west-signed-build]
   workflow_dispatch:
+    inputs:
+      together_staging_test:
+        description: 'Private Together 2.0 test APK (Android test branch only)'
+        type: boolean
+        default: false
 permissions:
   contents: read
 jobs:
@@ -24,6 +29,9 @@ jobs:
           yes | sdkmanager --licenses >/dev/null || true
           sdkmanager 'platforms;android-34' 'build-tools;34.0.0' 'platform-tools'
           chmod +x gradlew
+      - name: Validate private test selection
+        if: inputs.together_staging_test
+        run: test "$GITHUB_REF_NAME" = west-together-v0.5.29-android-test
       - name: Configure signing
         env:
           RELEASE_KEYSTORE: ${{ secrets.RELEASE_KEYSTORE }}
@@ -44,6 +52,7 @@ jobs:
           KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
           KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
           WEST_GATEWAY_URL: ${{ vars.WEST_GATEWAY_URL }}
+          WEST_TOGETHER_TEST: ${{ inputs.together_staging_test && 'true' || 'false' }}
         run: ./gradlew --no-daemon --stacktrace :app:assembleRelease
       - name: Verify signed release
         shell: bash

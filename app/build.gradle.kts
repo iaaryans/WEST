@@ -10,6 +10,9 @@ require(westGateway.isEmpty() || Regex("https://[a-z0-9-]+\\.[a-z0-9-]+\\.worker
     "WEST_GATEWAY_URL must be an HTTPS workers.dev origin"
 }
 
+// Private test APK only; no credential is included in the build.
+val togetherStagingTest = System.getenv("WEST_TOGETHER_TEST") == "true"
+
 android {
     compileSdk = 34
 
@@ -18,8 +21,9 @@ android {
         minSdk = 21
         targetSdk = 34
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
-        versionCode = 43
-        versionName = "0.5.28"
+        versionCode = if (togetherStagingTest) 44 else 43
+        versionName = if (togetherStagingTest) "0.5.29" else "0.5.28"
+        buildConfigField("boolean", "WEST_TOGETHER_TEST", togetherStagingTest.toString())
         buildConfigField("String", "WEST_GATEWAY_URL", "\"$westGateway\"")
     }
 
