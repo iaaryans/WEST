@@ -4,9 +4,11 @@ on:
     branches:
       - west-together-v0.5.29-prep
       - west-together-v0.5.29-android-test
+      - west-together-v0.5.29-production
   pull_request:
     paths:
       - 'cloudflare/together-v2/**'
+      - 'cloudflare/together-production/**'
       - '.github/workflows/together-v2-prep.yml'
 permissions:
   contents: read
@@ -20,3 +22,6 @@ jobs:
           node-version: '22'
       - run: node --check cloudflare/together-v2/worker.mjs
       - run: node --test cloudflare/together-v2/*.test.mjs
+
+      - run: node --check cloudflare/together-production/worker.mjs
+      - run: node --test cloudflare/together-production/*.test.mjs

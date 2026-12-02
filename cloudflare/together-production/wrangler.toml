@@ -1,0 +1,27 @@
+# Candidate only: no public route or production deployment enabled.
+name = "west-together-production"
+main = "worker.mjs"
+compatibility_date = "2026-11-01"
+workers_dev = false
+preview_urls = false
+
+[vars]
+WEST_PUBLIC_ENABLED = "false"
+
+[[durable_objects.bindings]]
+name = "WEST_PUBLIC_ROOMS"
+class_name = "WestPublicRoom"
+
+[[migrations]]
+tag = "v1"
+new_sqlite_classes = ["WestPublicRoom"]
+
+[[ratelimits]]
+name = "WEST_REQUEST_LIMIT"
+namespace_id = "52901"
+simple = { limit = 60, period = 60 }
+
+[[ratelimits]]
+name = "WEST_CREATE_LIMIT"
+namespace_id = "52902"
+simple = { limit = 5, period = 60 }
