@@ -1,7 +1,8 @@
 package it.vfsfitvnm.vimusic.together
+import androidx.compose.foundation.Canvas
+import androidx.compose.ui.geometry.Offset
 
 import android.content.Intent
-import androidx.compose.foundation.Canvas
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.ui.graphics.Color
@@ -13,8 +14,6 @@ import it.vfsfitvnm.vimusic.ui.styling.glassSurface
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.gestures.detectTapGestures
-import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
@@ -28,7 +27,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.ExperimentalComposeUiApi
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.SolidColor
@@ -59,12 +57,6 @@ fun WestTogetherDialog(inviteServer: String? = null, inviteCode: String? = null,
     val scope = rememberCoroutineScope()
     val prefs = remember { context.getSharedPreferences("west_together", 0) }
     val room by WestTogether.room.collectAsState()
-    var stagingOpen by remember { mutableStateOf(false) }
-    if (it.vfsfitvnm.vimusic.BuildConfig.WEST_TOGETHER_TEST && stagingOpen && room.code.isBlank() && !room.busy) {
-        TogetherStagingDialog { stagingOpen = false }
-        return
-    }
-    var showDiagnostics by remember { mutableStateOf(false) }
     val server = WestTogether.preferredServer
     var nickname by rememberSaveable { mutableStateOf(prefs.getString("nickname", "").orEmpty()) }
     var code by rememberSaveable(inviteCode) { mutableStateOf(inviteCode.orEmpty()) }
@@ -126,10 +118,6 @@ fun WestTogetherDialog(inviteServer: String? = null, inviteCode: String? = null,
                         TogetherAction("Create a room", enabled = !room.busy, primary = true) { mode = "create" }
                         Spacer(Modifier.height(10.dp))
                         TogetherAction("Join a room", enabled = !room.busy) { mode = "join" }
-                        if (it.vfsfitvnm.vimusic.BuildConfig.WEST_TOGETHER_TEST) {
-                            Spacer(Modifier.height(12.dp))
-                            TogetherAction("Together 2.0 — private test", enabled = !room.busy) { stagingOpen = true }
-                        }
                     } else {
                         BasicText(if (mode == "create") "Create a room" else "Join a room",
                             Modifier.fillMaxWidth().padding(bottom = 6.dp), style = typography.l.color(palette.text).copy(fontWeight = FontWeight.SemiBold))
@@ -195,14 +183,13 @@ fun WestTogetherDialog(inviteServer: String? = null, inviteCode: String? = null,
                                 TogetherGlyph(Modifier.size(26.dp), palette.text)
                             }
                             Column(Modifier.weight(1f)) {
-                                BasicText("Your room", Modifier.pointerInput(Unit) { detectTapGestures(onLongPress = { showDiagnostics = !showDiagnostics }) },
+                                BasicText("Your room", Modifier,
                                     style = typography.l.color(palette.text).copy(fontWeight = FontWeight.SemiBold))
                                 BasicText(if (room.host) "Host · $connected online" else "$connected online",
                                     style = typography.xs.color(palette.textSecondary))
                             }
                             TogetherConnectionTag(room)
                         }
-                        if (showDiagnostics) SyncDebugPanel()
                         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                             Column(Modifier.weight(1f)) {
                                 BasicText("ROOM CODE", style = typography.xxs.color(palette.textSecondary))
@@ -522,35 +509,4 @@ private fun parseRoomCode(input: String, base: String): String? {
     return if (base == WestTogether.DEFAULT_SERVER) normalized.replace('O', '0').replace('I', '1').replace('L', '1')
         .takeIf { it.matches(Regex("[0-9A-Z]{6}")) }
     else normalized.takeIf { it.matches(Regex("[A-HJ-NP-Z2-9]{6}")) }
-}
-
-
-/** Long-press the party heading to inspect real local measurements. */
-@Composable
-private fun SyncDebugPanel() {
-    val stats by WestTogether.diagnostics.collectAsState()
-    val (palette, typography) = LocalAppearance.current
-    TogetherCard {
-        BasicText("Sync diagnostics", style = typography.m.color(palette.text))
-        BasicText("Route: ${stats.route} · reconnects: ${stats.reconnects}", style = typography.m.color(palette.text))
-        BasicText("RTT: ${stats.rttMs ?: "—"} ms · drift: ${stats.driftMs ?: "—"} ms",
-            style = typography.xs.color(palette.textSecondary))
-        BasicText("Server − monotonic offset: ${stats.offsetMs ?: "—"} ms",
-            style = typography.xs.color(palette.textSecondary))
-        BasicText("Anchor #${stats.seq} · command: ${stats.commandMs ?: "—"} ms · ${stats.state}",
-            style = typography.xs.color(palette.textSecondary))
-        val history = stats.history
-        Canvas(Modifier.fillMaxWidth().height(60.dp)) {
-            val scale = maxOf(200L, history.maxOfOrNull { kotlin.math.abs(it) } ?: 200L).toFloat()
-            drawLine(palette.textSecondary.copy(alpha = .3f), Offset(0f, size.height / 2), Offset(size.width, size.height / 2))
-            if (history.size > 1) for (i in 1 until history.size) {
-                val x0 = size.width * (i - 1) / (history.size - 1)
-                val x1 = size.width * i / (history.size - 1)
-                val y0 = size.height / 2 - history[i-1] / scale * size.height / 2
-                val y1 = size.height / 2 - history[i] / scale * size.height / 2
-                drawLine(palette.accent, Offset(x0, y0), Offset(x1, y1), strokeWidth = 1.5.dp.toPx())
-            }
-        }
-        BasicText("Position drift history (not measured speaker latency)", style = typography.xs.color(palette.textSecondary))
-    }
 }

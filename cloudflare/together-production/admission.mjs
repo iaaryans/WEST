@@ -16,12 +16,13 @@ export function route(path,method){
 }
 export const GRACE=45000;
 export function schedule(state,now){
+ if(!state.members.length)return now+1;
  return Math.max(now+1,Math.min(state.expiresAt,...state.members.map(m=>m.offlineUntil??Infinity)));
 }
 export function sweep(state,now,online){
- const n=structuredClone(state);
- const expired=n.members.filter(m=>m.offlineUntil!=null&&m.offlineUntil<=now&&!online.has(m.id));
+ const expired=state.members.filter(m=>m.offlineUntil!=null&&m.offlineUntil<=now&&!online.has(m.id));
  if(!expired.length)return state;
+ const n=structuredClone(state);
  n.members=n.members.filter(m=>!expired.some(e=>e.id===m.id));
  if(n.members.length&&!n.members.some(m=>m.isHost)){
   const ordered=[...n.members].sort((a,b)=>Number(online.has(b.id))-Number(online.has(a.id))||a.joinedAt-b.joinedAt||a.id.localeCompare(b.id));

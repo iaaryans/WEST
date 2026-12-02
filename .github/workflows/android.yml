@@ -24,8 +24,6 @@ jobs:
     timeout-minutes: 90
     env:
       WEST_GATEWAY_URL: ${{ vars.WEST_GATEWAY_URL }}
-      WEST_TOGETHER_TEST: ${{ github.ref_name == 'west-together-v0.5.29-android-test' && 'true' || 'false' }}
-      WEST_TOGETHER_V2_URL: ${{ github.ref_name == 'west-together-v0.5.29-production' && 'https://west-together-production.adarshsingh9025.workers.dev' || '' }}
     steps:
       - name: Check out WEST source
         uses: actions/checkout@v4

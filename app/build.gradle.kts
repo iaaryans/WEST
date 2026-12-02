@@ -10,12 +10,8 @@ require(westGateway.isEmpty() || Regex("https://[a-z0-9-]+\\.[a-z0-9-]+\\.worker
     "WEST_GATEWAY_URL must be an HTTPS workers.dev origin"
 }
 
-// Private test APK only; no credential is included in the build.
-val togetherStagingTest = System.getenv("WEST_TOGETHER_TEST") == "true"
-// Exact, public origin only. Unset means legacy backend remains default.
-val togetherV2Origin = System.getenv("WEST_TOGETHER_V2_URL").orEmpty().trim().trimEnd('/')
-require(togetherV2Origin.isEmpty() || togetherV2Origin == "https://west-together-production.adarshsingh9025.workers.dev")
-require(!togetherStagingTest || togetherV2Origin.isEmpty())
+// Production rooms use this exact origin. Existing legacy invitations use Render.
+val togetherV2Origin = "https://west-together-production.adarshsingh9025.workers.dev"
 
 android {
     compileSdk = 34
@@ -25,10 +21,9 @@ android {
         minSdk = 21
         targetSdk = 34
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
-        versionCode = if (togetherV2Origin.isNotEmpty()) 45 else if (togetherStagingTest) 44 else 43
-        versionName = if (togetherStagingTest || togetherV2Origin.isNotEmpty()) "0.5.29" else "0.5.28"
+        versionCode = 45
+        versionName = "0.5.29"
         buildConfigField("String", "WEST_TOGETHER_V2_URL", "\"$togetherV2Origin\"")
-        buildConfigField("boolean", "WEST_TOGETHER_TEST", togetherStagingTest.toString())
         buildConfigField("String", "WEST_GATEWAY_URL", "\"$westGateway\"")
     }
 

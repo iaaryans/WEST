@@ -1,10 +1,9 @@
-# Candidate only: no public route or production deployment enabled.
-# Initial isolated deployment after configuring the dedicated production branch.
+# The candidate route is reachable. The handler denies public admission.
 # Optional WEST_RUNTIME_TEST_KEY and WEST_RUNTIME_TEST_UNTIL must be runtime secrets, never committed.
 name = "west-together-production"
 main = "worker.mjs"
 compatibility_date = "2026-11-01"
-workers_dev = false
+workers_dev = true
 preview_urls = false
 
 [vars]

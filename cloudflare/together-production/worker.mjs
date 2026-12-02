@@ -1,5 +1,5 @@
 import {DurableObject} from "cloudflare:workers";
-import {create,join,leave,view,control,name,RoomError} from "../together-v2/room.mjs";
+import {create,join,leave,view,name,RoomError} from "../together-v2/room.mjs";
 import {route,newCode,GRACE,schedule,sweep} from "./admission.mjs";
 import {productionControl} from "./playback.mjs";
 import {admissionMode} from "./test-gate.mjs";
@@ -46,10 +46,12 @@ export default {async fetch(req,env){
  }catch(e){return e instanceof RoomError?fail(e.status,e.message):fail(503,"unavailable");}
 }};
 export class WestPublicRoom extends DurableObject{
- constructor(ctx,env){super(ctx,env);this.ctx=ctx;this.serial=Promise.resolve();ctx.storage.sql.exec("CREATE TABLE IF NOT EXISTS room (id INTEGER PRIMARY KEY CHECK(id=1), state TEXT NOT NULL)");}
+ constructor(ctx,env){super(ctx,env);this.ctx=ctx;this.serial=Promise.resolve();}
  run(fn){const t=this.serial.then(fn);this.serial=t.catch(()=>{});return t;}
- load(){const r=this.ctx.storage.sql.exec("SELECT state FROM room WHERE id=1").toArray()[0];return r?JSON.parse(r.state):null;}
- save(s){this.ctx.storage.sql.exec("INSERT INTO room(id,state) VALUES(1,?) ON CONFLICT(id) DO UPDATE SET state=excluded.state",JSON.stringify(s));}
+ load(){
+  if(!this.ctx.storage.sql.exec("SELECT 1 FROM sqlite_schema WHERE type='table' AND name='room'").toArray().length)return null;
+  const r=this.ctx.storage.sql.exec("SELECT state FROM room WHERE id=1").toArray()[0];return r?JSON.parse(r.state):null;}
+ save(s){this.ctx.storage.sql.exec("CREATE TABLE IF NOT EXISTS room (id INTEGER PRIMARY KEY CHECK(id=1), state TEXT NOT NULL)");this.ctx.storage.sql.exec("INSERT INTO room(id,state) VALUES(1,?) ON CONFLICT(id) DO UPDATE SET state=excluded.state",JSON.stringify(s));}
  async persist(s){await this.ctx.storage.setAlarm(schedule(s,Date.now()));this.save(s);}
  online(exclude){return new Set(this.ctx.getWebSockets().filter(ws=>ws!==exclude&&ws.readyState===1).map(ws=>ws.deserializeAttachment()).filter(a=>a&&!a.revoked).map(a=>a.memberId));}
  async active(){let s=this.load();if(!s||!s.members.length||s.expiresAt<=Date.now())throw new RoomError("room_not_found",404);
@@ -59,7 +61,7 @@ export class WestPublicRoom extends DurableObject{
  async newMember(displayName,isHost){const raw=Array.from(crypto.getRandomValues(new Uint8Array(32)),b=>b.toString(16).padStart(2,"0")).join("");return {raw,m:{id:crypto.randomUUID(),displayName,isHost,joinedAt:Date.now(),tokenHash:await hash(raw),offlineUntil:Date.now()+GRACE}};}
  send(ws,v){try{ws.send(JSON.stringify(v));}catch{}}
  snapshot(s){return {...view(s,Date.now()),connectedMembers:[...this.online()]};}
- publish(s){for(const ws of this.ctx.getWebSockets()){const a=ws.deserializeAttachment();if(a?.revoked||!s.members.some(m=>m.id===a?.memberId)){try{ws.close(4003,"membership ended");}catch{};continue;}this.send(ws,{type:"state",room:this.snapshot(s)});}}
+ publish(s){const room=this.snapshot(s);for(const ws of this.ctx.getWebSockets()){const a=ws.deserializeAttachment();if(a?.revoked||!s.members.some(m=>m.id===a?.memberId)){try{ws.close(4003,"membership ended");}catch{};continue;}this.send(ws,{type:"state",room});}}
  fetch(req){return this.run(async()=>{try{
   const u=new URL(req.url);const init=/^\/v2\/rooms\/([A-HJ-NP-Z2-9]{6})\/create$/.exec(u.pathname);
   if(req.method==="POST"&&init&&u.hostname==="internal"){
@@ -108,7 +110,7 @@ export class WestPublicRoom extends DurableObject{
  webSocketError(ws){try{ws.close(1011,"socket error");}catch{}return this.disconnected(ws);}
  alarm(){return this.run(async()=>{
   const s=this.load(),now=Date.now();
-  if(!s||s.expiresAt<=now){for(const ws of this.ctx.getWebSockets()){try{ws.close(4004,"room expired");}catch{}}await this.ctx.storage.deleteAll();await this.ctx.storage.deleteAlarm();return;}
+  if(!s||!s.members.length||s.expiresAt<=now){for(const ws of this.ctx.getWebSockets()){try{ws.close(4004,"room expired");}catch{}}await this.ctx.storage.deleteAll();await this.ctx.storage.deleteAlarm();return;}
   const n=sweep(s,now,this.online());await this.persist(n);if(n!==s)this.publish(n);
  });}
 }

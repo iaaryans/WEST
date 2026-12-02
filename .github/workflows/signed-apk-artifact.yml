@@ -1,13 +1,8 @@
 name: WEST Signed APK Artifact
 on:
   push:
-    branches: [west-signed-build, west-together-v0.5.29-android-test]
+    branches: [west-signed-build, west-together-v0.5.29-production]
   workflow_dispatch:
-    inputs:
-      together_staging_test:
-        description: 'Private Together 2.0 test APK (Android test branch only)'
-        type: boolean
-        default: false
 permissions:
   contents: read
 jobs:
@@ -29,9 +24,6 @@ jobs:
           yes | sdkmanager --licenses >/dev/null || true
           sdkmanager 'platforms;android-34' 'build-tools;34.0.0' 'platform-tools'
           chmod +x gradlew
-      - name: Validate private test selection
-        if: inputs.together_staging_test || github.ref_name == 'west-together-v0.5.29-android-test'
-        run: test "$GITHUB_REF_NAME" = west-together-v0.5.29-android-test
       - name: Configure signing
         env:
           RELEASE_KEYSTORE: ${{ secrets.RELEASE_KEYSTORE }}
@@ -52,7 +44,6 @@ jobs:
           KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
           KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
           WEST_GATEWAY_URL: ${{ vars.WEST_GATEWAY_URL }}
-          WEST_TOGETHER_TEST: ${{ github.ref_name == 'west-together-v0.5.29-android-test' && 'true' || 'false' }}
         run: ./gradlew --no-daemon --stacktrace :app:assembleRelease
       - name: Verify signed release
         shell: bash
@@ -71,14 +62,10 @@ jobs:
           grep -q "^package: name='it.vfsfitvnm.vimusic'" dist/APK_BADGING.txt
           version=$(sed -n "s/^package: .*versionName='\([^']*\)'.*/\1/p" dist/APK_BADGING.txt)
           [[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]
-          if [[ "$GITHUB_REF_NAME" == west-together-v0.5.29-android-test ]]; then
-            test "$version" = "0.5.29"
-            version_code=$(sed -n "s/^package: .*versionCode='\([^']*\)'.*/\1/p" dist/APK_BADGING.txt)
-            echo "Private test APK version: $version (code $version_code)"
-            test "$version_code" = "44"
-          fi
+          test "$version" = "0.5.29"
+          grep -q "versionCode='45'" dist/APK_BADGING.txt
           cp "$apk" "dist/WEST-v${version}-release.apk"
-          (cd dist && sha256sum "WEST-v${version}-release.apk" > SHA256SUMS.txt)
+          (cd dist && sha256sum "WEST-v${version}-release.apk" > SHA256SUMS.txt && sha256sum -c SHA256SUMS.txt)
       - name: Upload signed APK
         uses: actions/upload-artifact@v4
         with:

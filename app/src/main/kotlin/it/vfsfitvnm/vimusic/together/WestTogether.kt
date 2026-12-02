@@ -513,7 +513,8 @@ object WestTogether {
                 }
                 if (attempt != generation) return@launch
                 mutable.value = mutable.value.copy(status = "Connecting…")
-                val body = JSONObject().put("userId", id).put("deviceId", id).put("displayName", nickname.trim().take(40))
+                val body = JSONObject().put("displayName", nickname.trim().take(40))
+                if (!isV2(base)) body.put("userId", id).put("deviceId", id)
                 if (normalized == null) body.put("maxMembers", capacity.coerceIn(2, 10))
                 val endpoint = if (isV2(base)) {
                     if (normalized == null) "/v2/rooms" else "/v2/rooms/$normalized/join"
@@ -658,6 +659,9 @@ object WestTogether {
                     }
                 }
             }
+            override fun onClosing(ws: WebSocket, code: Int, reason: String) {
+                ws.close(if (code == 1005) 1000 else code, null)
+            }
             override fun onClosed(ws: WebSocket, code: Int, reason: String) {
                 scope.launch {
                     if (generation != attempt || socket != ws) return@launch
@@ -777,7 +781,7 @@ object WestTogether {
                     Log.w("WestTogether", "Party control rejected: " + reason)
                     clearPending()
                     send(JSONObject().put("type", "sync"))
-                    send(JSONObject().put("type", "syncQueue"))
+                    if (session?.let { isV2(it.base) } != true) send(JSONObject().put("type", "syncQueue"))
                     reconcile(true)
                 }
             }

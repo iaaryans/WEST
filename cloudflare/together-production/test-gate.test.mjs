@@ -16,5 +16,6 @@ test("expiry and excessive lifetime fail closed",async()=>{
  assert.equal(await admissionMode({...env,WEST_RUNTIME_TEST_UNTIL:undefined},key,now),null);
 });
 test("public mode remains explicitly configured",async()=>{
+ assert.equal(await admissionMode({...env,WEST_PUBLIC_ENABLED:"true"},key,now),null);
  assert.deepEqual(await admissionMode({WEST_PUBLIC_ENABLED:"true"},null,now),{mode:"public"});
 });
