@@ -23,22 +23,22 @@
 
 WEST is a free, ad-free Android music client that streams from YouTube Music. It started as a rework of [ViMusic](https://github.com/vfsfitvnm/ViMusic) and grew into its own player: reliable playback, a personalized Home, mood-based discovery, listening statistics with a Wrapped-style annual summary, Spotify playlist import, branded song share cards, and a built-in updater that fetches new versions straight from GitHub Releases.
 
-No account is required. Your local playlists and listening history stay on the device. Optional analytics are off by default in v0.5.28; Gemini sends explicitly submitted search text to the configured service. Together transmits room and playback information to its backend.
+No account is required for normal listening. Playlists and listening history are stored locally unless you explicitly use sharing or another network feature. Optional analytics and local crash reports are off by default. See the [privacy notice](PRIVACY.md) for network services and data handling.
 
-The 0.5.29 candidate adds Together rooms with six-character invitations and a synchronized queue. See the [candidate verification notes](docs/together-production-candidate.md) for its rollout status.
+WEST v0.5.29 introduces production Together 2.0 rooms with six-character invitations, shared queues and synchronized playback. See the [production operations notes](docs/together-production-candidate.md).
 
 ## Download
 
 | | |
 | --- | --- |
-| **Latest release** | [**WEST v0.5.27**](https://github.com/iaaryans/WEST/releases/latest) — 2 December 2026 |
-| **Direct APK** | [`WEST-v0.5.27.apk`](https://github.com/iaaryans/WEST/releases/download/v0.5.27/WEST-v0.5.27.apk) (~6 MB, signed, R8-optimized) |
-| **Checksum** | [`SHA256-v0.5.27.txt`](https://github.com/iaaryans/WEST/releases/download/v0.5.27/SHA256-v0.5.27.txt) |
+| **Latest release** | [**WEST v0.5.29**](https://github.com/iaaryans/WEST/releases/latest) — 2 December 2026 |
+| **Direct APK** | [`WEST-v0.5.29.apk`](https://github.com/iaaryans/WEST/releases/download/v0.5.29/WEST-v0.5.29.apk) (6.34 MB, signed, R8-optimized) |
+| **Checksum** | [`SHA256-v0.5.29.txt`](https://github.com/iaaryans/WEST/releases/download/v0.5.29/SHA256-v0.5.29.txt) |
 | **Requires** | Android 5.0 (API 21) or newer |
 
 **Install:**
 
-1. Download `WEST-v0.5.27.apk` from the release page.
+1. Download `WEST-v0.5.29.apk` from the release page.
 2. Open it on your device and allow installs from that source when Android asks.
 3. Launch WEST and start listening.
 
@@ -50,7 +50,7 @@ Already installed? The in-app updater detects new releases automatically — see
 
 - **Home** — quick picks, recents, personalized shelves and shortcuts to artists, albums and playlists.
 - **Moodspace** — a dedicated tab for mood-based listening: Happy, Chill, Focus, Workout, Night Drive and more, with live shelves and fallback categories.
-- **WEST Intelligence** — on-device recommendations built from your taste profile, listening history, favorites and feedback. No cloud model, no account, nothing leaves your phone.
+- **WEST Intelligence** — on-device recommendations built from your taste profile, listening history, favorites and feedback. Ranking runs on-device; online catalog lookups and optional network features still contact their respective services.
 - **First-launch personalization** — pick languages, favorite artists, songs and moods to cold-start your recommendations (fully skippable, editable later).
 - **Timed mixes** — duration-bounded mixes assembled from your library, with remix and ending options.
 - **Search** — online catalog search with suggestions, saved and pinned queries, library and listening-history search, and voice input.
@@ -61,6 +61,7 @@ Already installed? The in-app updater detects new releases automatically — see
 - Persistent queue that survives restarts, with reordering, shuffle and loop modes.
 - **Hybrid Smart Queue** — playing a search result seeds a full queue and asynchronously discovers related tracks, ranked to your taste.
 - Sleep timer, skip silence and volume normalization.
+- **Together 2.0** — synchronized playback and shared queues with up to 10 members, six-character invite codes, reconnect handling and host migration. Rooms expire after six hours; shared queues support up to 25 tracks.
 - **Immersive player** — expanded view with HD artwork (800–1440 px) shared between backdrop and cover, animated controls and reduced-motion support.
 - Lyrics from YouTube Music plus synchronized lyrics from KuGou, with manual edits.
 
@@ -91,10 +92,10 @@ WEST checks for new releases on launch and resume, polls while the app is in the
 
 ## Together, privacy and reliability
 
-- Together uses a single Render room authority. Cloudflare optionally proxies room previews and WebSockets, with direct Render fallback. Rooms are not yet durable across Render restarts.
+- New Together 2.0 rooms use the dedicated production Cloudflare Worker and SQLite-backed Durable Objects. Legacy room invitations retain their original Render authority; the optional legacy Cloudflare gateway is not a fallback for v2 rooms. Room recovery on Android requires API 23 or newer.
 - Optional Gemini search refines catalog queries. Provider quotas apply; the backend uses a small short-lived memory cache of successful results.
 - From v0.5.28, usage analytics are opt-in. Local crash reports are opt-in and shared only by the user. Storage presets preserve manual choice. The updater verifies SHA-256 and the installed signing certificate before handing the APK to Android.
-- A release build requires the existing signing key and the configured `WEST_GATEWAY_URL` repository variable for Cloudflare activation.
+- Release builds require the existing signing key. `WEST_GATEWAY_URL` is optional and applies to the legacy gateway; the v2 production origin is configured separately in the Android build. See the [Cloudflare operations guide](cloudflare/README.md).
 
 ## Technology
 
@@ -120,13 +121,15 @@ cd WEST
 
 The debug APK lands in `app/build/outputs/apk/debug/`. `-PwestPreview` builds the preview variant (`.preview` application-ID suffix); omit it for the standard debug variant.
 
-Release APKs are built and signed by GitHub Actions: every push runs the JVM test suite, Android lint, APK compilation and verification, and every published release tag produces a signed, R8-minified APK attached to its GitHub Release.
+Release APKs are built and signed by GitHub Actions: configured pushes and pull requests run the JVM test suite, Android lint, APK compilation and verification. Release-tag workflows build and publish signed, R8-minified APKs; a successful artifact build alone is not a public release.
 
 ## Release history
 
 | Version | Released | Highlights |
 | --- | --- | --- |
-| [v0.5.27](https://github.com/iaaryans/WEST/releases/tag/v0.5.27) | 28 Nov 2026 | New launcher icon, update reliability, Dynamic theme default |
+| [v0.5.29](https://github.com/iaaryans/WEST/releases/tag/v0.5.29) | 2 Dec 2026 | Together 2.0, durable room state, encrypted membership recovery |
+| [v0.5.28](https://github.com/iaaryans/WEST/releases/tag/v0.5.28) | 2 Dec 2026 | Opt-in diagnostics, APK integrity checks, storage presets |
+| [v0.5.27](https://github.com/iaaryans/WEST/releases/tag/v0.5.27) | 2 Dec 2026 | Optional legacy Cloudflare gateway and Render fallback |
 | [v0.5.9](https://github.com/iaaryans/WEST/releases/tag/v0.5.9) | 27 Nov 2026 | Automated signed release pipeline |
 | [v0.5.8](https://github.com/iaaryans/WEST/releases/tag/v0.5.8) | 27 Nov 2026 | Branded song share cards |
 | [v0.5.7](https://github.com/iaaryans/WEST/releases/tag/v0.5.7) | 26 Nov 2026 | Immersive HD artwork + the big feature wave (see below) |
@@ -134,14 +137,21 @@ Release APKs are built and signed by GitHub Actions: every push runs the JVM tes
 | v0.5.5 | Nov 2026 | WEST Wrapped wordmark — shipped in v0.5.7 |
 | [v0.5.4](https://github.com/iaaryans/WEST/releases/tag/v0.5.4) | 01 Oct 2026 | First public release |
 
-### v0.5.27 — Fresh look and update reliability (28 November 2026)
+### v0.5.29 — Together 2.0 (2 December 2026)
 
-- New WEST launcher icon: white rounded-square tile with the red sound-wave, including an adaptive icon and a monochrome layer for Android 13+ themed icons.
-- Fixed repeated update prompts: the updater now validates the package ID, release version and increasing version code before offering an update.
-- CI now rejects tag/APK version mismatches, so a release always matches its tag.
-- Dynamic (Material You) theme is now the default; existing theme choices are preserved.
-- Home recommendation rows simplified, and Now Playing uses themed, accessible play/pause icons.
-- ([Full changelog](https://github.com/iaaryans/WEST/compare/v0.5.9...v0.5.27) · [PR #10](https://github.com/iaaryans/WEST/pull/10))
+- Production Cloudflare Durable Objects for persistent room state, synchronized queues, reconnect handling and host migration.
+- Six-character invitations, server-issued member tokens and encrypted session recovery on Android API 23+.
+- Legacy room compatibility retained. See [PR #32](https://github.com/iaaryans/WEST/pull/32).
+
+### v0.5.28 — Reliability and security (2 December 2026)
+
+- Opt-in analytics and local crash reports, SHA-256 and signing certificate checks, storage presets and reduced update-check frequency.
+- Together diagnostics, bounded Gemini response cache and search queue variant filtering.
+
+### v0.5.27 — Legacy gateway (2 December 2026)
+
+- Optional Cloudflare gateway for legacy room previews and WebSockets, with direct Render fallback.
+- Earlier Gemini, storage and release signing improvements retained.
 
 ### v0.5.9 — Automated signed releases (27 November 2026)
 
@@ -175,9 +185,10 @@ Release APKs are built and signed by GitHub Actions: every push runs the JVM tes
 
 ## Privacy
 
-- Playlists, queue, history, statistics and caches are stored locally in the app's private storage.
-- Streaming connects directly to YouTube Music, lyrics to KuGou, playlist import to Spotify, and update checks to GitHub.
-- Anonymous usage events (`app_started`, `song_played`) are sent to Aptabase (EU region). To build a completely telemetry-free variant, remove the `WestAnalytics.initialize(...)` call in `MainApplication.kt`.
+- Local playlists, queue, history, statistics and caches remain in app storage unless explicitly exported or shared.
+- Streaming, lyrics, playlist import and updates contact external services. Together, online playlist sharing and optional Gemini search also transmit data needed for those features.
+- Analytics are disabled by default; if enabled, usage events and limited device/session metadata are sent to Aptabase (EU region). Local crash reports are opt-in and not automatically uploaded.
+- See [PRIVACY.md](PRIVACY.md) for details and [SECURITY.md](SECURITY.md) for private vulnerability reporting.
 
 ## Contributing
 
