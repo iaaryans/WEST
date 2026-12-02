@@ -37,6 +37,18 @@ internal fun TogetherStagingDialog(onDismiss: () -> Unit) {
     val client = remember { TogetherStagingClient() }
     val state by client.state.collectAsState()
     val player = LocalPlayerServiceBinder.current?.player
+    // Observe actual Media3 timeline changes rather than reading a non-observable getter.
+    var localQueue by remember(player) { mutableStateOf(stagingLocalQueue(player)) }
+    DisposableEffect(player) {
+        val listener = object : Player.Listener {
+            override fun onEvents(player: Player, events: Player.Events) {
+                localQueue = stagingLocalQueue(player)
+            }
+        }
+        player?.addListener(listener)
+        localQueue = stagingLocalQueue(player)
+        onDispose { player?.removeListener(listener) }
+    }
     val clipboard = LocalClipboardManager.current
     val (palette, type) = LocalAppearance.current
     var key by remember { mutableStateOf("") }
@@ -118,17 +130,30 @@ internal fun TogetherStagingDialog(onDismiss: () -> Unit) {
                 BasicText("Track: ${room?.optJSONObject("track")?.optString("title") ?: "None"} · ${if (room?.optBoolean("isPlaying") == true) "Playing" else "Paused"}", style = type.m.color(palette.text))
                 BasicText("RTT: ${state.rtt ?: "—"} ms · drift: ${drift ?: "—"} ms · reconnects: ${state.reconnects}", style = type.s.color(palette.textSecondary))
                 StageButton(if (usePlayer) "Disable local playback" else "Enable local playback", player != null && state.status != "Leaving…") { usePlayer = !usePlayer }
-                StageButton("Share current local queue", canControl && player?.currentMediaItem != null) {
-                    val p = player ?: return@StageButton
-                    val start = p.currentMediaItemIndex.coerceAtLeast(0)
-                    val queue = JSONArray()
-                    for (i in start until minOf(start + 25, p.mediaItemCount)) {
-                        val item = p.getMediaItemAt(i)
-                        if (item.mediaId.matches(Regex("[A-Za-z0-9_-]{11}"))) queue.put(JSONObject()
-                            .put("videoId", item.mediaId).put("title", item.mediaMetadata.title?.toString()?.take(300)?.ifBlank { "Track" } ?: "Track")
-                            .put("artist", item.mediaMetadata.artist?.toString()?.take(200).orEmpty()))
+                BasicText("Local queue: ${localQueue.size} playable tracks", style = type.s.color(palette.textSecondary))
+                localQueue.firstOrNull()?.let { item ->
+                    BasicText(item.mediaMetadata.title?.toString()?.ifBlank { item.mediaId } ?: item.mediaId,
+                        style = type.s.color(palette.text))
+                }
+                val shareReason = when {
+                    state.status != "Connected" -> "Wait for Connected (WebSocket)."
+                    state.awaiting -> "Waiting for the previous command."
+                    !canControl -> "Only the host can share a queue."
+                    player == null -> "Player not connected. Close test, play a song, then reopen."
+                    localQueue.isEmpty() -> "No supported song loaded. Leave, close test, then play a WEST online song."
+                    else -> ""
+                }
+                if (shareReason.isNotEmpty()) BasicText(shareReason, style = type.s.color(palette.textSecondary))
+                StageButton("Share current local queue", shareReason.isEmpty()) {
+                    val items = stagingLocalQueue(player)
+                    if (items.isNotEmpty()) {
+                        val queue = JSONArray()
+                        items.forEach { item -> queue.put(JSONObject()
+                            .put("videoId", item.mediaId)
+                            .put("title", item.mediaMetadata.title?.toString()?.take(300)?.ifBlank { "Track" } ?: "Track")
+                            .put("artist", item.mediaMetadata.artist?.toString()?.take(200).orEmpty())) }
+                        client.command("setQueue", JSONObject().put("queue", queue).put("queueIndex", 0))
                     }
-                    if (queue.length() > 0) client.command("setQueue", JSONObject().put("queue", queue).put("queueIndex", 0))
                 }
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     StageButton("Play", canControl) { client.command("play") }
@@ -147,6 +172,14 @@ internal fun TogetherStagingDialog(onDismiss: () -> Unit) {
         }
     }
 }
+private fun stagingLocalQueue(player: Player?): List<MediaItem> {
+    val p = player ?: return emptyList()
+    val start = p.currentMediaItemIndex.coerceAtLeast(0)
+    return (start until minOf(start + 25, p.mediaItemCount))
+        .map { p.getMediaItemAt(it) }
+        .filter { it.mediaId.matches(Regex("[A-Za-z0-9_-]{11}")) }
+}
+
 @Composable private fun StageField(label: String, value: String, password: Boolean = false, change: (String) -> Unit) {
     val (palette, type) = LocalAppearance.current
     BasicText(label, style = type.s.color(palette.textSecondary))
