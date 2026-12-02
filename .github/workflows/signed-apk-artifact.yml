@@ -1,7 +1,7 @@
 name: WEST Signed APK Artifact
 on:
   push:
-    branches: [west-signed-build, west-together-v0.5.29-production]
+    branches: [west-signed-build]
   workflow_dispatch:
 permissions:
   contents: read

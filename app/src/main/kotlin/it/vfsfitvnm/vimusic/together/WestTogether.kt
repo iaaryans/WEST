@@ -162,27 +162,24 @@ object WestTogether {
 
     private fun clearResume() {
         appContext?.getSharedPreferences("west_together", Context.MODE_PRIVATE)?.edit()
-            ?.remove("resumeCode")?.remove("resumeAt")?.apply()
+            ?.remove("resumeCode")?.remove("resumeAt")?.remove("resumeMember")?.apply()
     }
 
-    // Rejoin through the authenticated device identity. Never persist room tokens.
-    // A removed/expired room is not recreated and no new room is started implicitly.
     fun recover(context: Context) {
         appContext = context.applicationContext
         if (active || mutable.value.busy || recoveryAttempt) return
         recoveryAttempt = true
         val prefs = context.getSharedPreferences("west_together", Context.MODE_PRIVATE)
         val code = prefs.getString("resumeCode", null) ?: return
-        val age = System.currentTimeMillis() - prefs.getLong("resumeAt", 0L)
         val nickname = prefs.getString("nickname", "").orEmpty()
-        if (age !in 0L..RESUME_MAX_AGE_MS || !code.matches(Regex("[A-Z0-9]{6}")) || nickname.isBlank()) {
+        val age = System.currentTimeMillis() - prefs.getLong("resumeAt", 0L)
+        val encryptedMember = prefs.getString("resumeMember", null)
+        if (age !in 0L..RESUME_MAX_AGE_MS || !v2Code.matches(code) || nickname.isBlank() || encryptedMember == null) {
             clearResume()
+            mutable.value = Room(status = "Previous party disconnected. Join again.")
             return
         }
-        // Recovery by code alone could undo a host kick. Require an explicit join
-        // until the backend offers a durable authenticated resume mechanism.
-        clearResume()
-        mutable.value = Room(status = "Previous party disconnected. Join again.")
+        enterRoom(context, v2Origin, nickname, code, 5, encryptedMember)
     }
 
     private fun speed(p: Player, value: Float) {
@@ -479,6 +476,10 @@ object WestTogether {
         preload = null
     }
     fun enter(context: Context, address: String, nickname: String, code: String?, capacity: Int = 5) {
+        enterRoom(context, address, nickname, code, capacity, null)
+    }
+
+    private fun enterRoom(context: Context, address: String, nickname: String, code: String?, capacity: Int, encryptedMember: String?) {
         if (active || mutable.value.busy) return
         appContext = context.applicationContext
         val base = address.trim().trimEnd('/')
@@ -521,6 +522,20 @@ object WestTogether {
                 } else if (normalized == null) "/api/parties" else "/api/parties/$normalized/join"
                 val request = Request.Builder().url(base + endpoint).post(body.toString().toRequestBody("application/json".toMediaType())).build()
                 val result = withContext(Dispatchers.IO) {
+                    if (encryptedMember != null) {
+                        require(isV2(base) && normalized != null)
+                        val saved = RoomCredential.open(encryptedMember)
+                        require(saved.getString("room") == normalized)
+                        val token = saved.getString("token")
+                        val read = Request.Builder().url("$base/v2/rooms/$normalized")
+                            .header("Authorization", "Bearer $token").build()
+                        return@withContext edgeRead.newCall(read).execute().use { response ->
+                            check(response.isSuccessful) { "Previous session ended. Join again." }
+                            val room = JSONObject(response.body?.string().orEmpty()).getJSONObject("room")
+                            check(room.getString("epoch") == saved.getString("epoch"))
+                            JSONObject().put("room", room).put("token", token).put("memberId", saved.getString("memberId"))
+                        }
+                    }
                     (if (isV2(base)) edgeRead else http).newCall(request).execute().use {
                         val data = runCatching { JSONObject(it.body?.string().orEmpty()) }.getOrNull()
                         if (!it.isSuccessful) error(when (it.code) {
@@ -536,6 +551,12 @@ object WestTogether {
                 val v2Room = if (isV2(base)) result.getJSONObject("room") else null
                 val s = if (v2Room != null) Session(base, v2Room.getString("roomId"), result.getString("token"), result.getString("memberId"))
                     else Session(base, result.getString("code"), result.getString("token"), result.getJSONObject("you").getString("memberId"))
+                val encrypted = if (encryptedMember == null && v2Room != null) withContext(Dispatchers.IO) {
+                    RoomCredential.seal(JSONObject().put("room", s.code).put("epoch", v2Room.getString("epoch"))
+                        .put("memberId", s.member).put("token", s.token))
+                } else encryptedMember
+                if (attempt != generation) return@launch
+                prefs.edit().putString("resumeMember", encrypted).apply()
                 authorityEpoch = v2Room?.getString("epoch")
                 session = s
                 socketBase = if (isV2(base)) base else gateway.ifEmpty { DEFAULT_SERVER }
