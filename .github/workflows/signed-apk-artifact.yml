@@ -73,7 +73,9 @@ jobs:
           [[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]
           if [[ "$GITHUB_REF_NAME" == west-together-v0.5.29-android-test ]]; then
             test "$version" = "0.5.29"
-            grep -q "versionCode=\x2744\x27" dist/APK_BADGING.txt
+            version_code=$(sed -n "s/^package: .*versionCode='\([^']*\)'.*/\1/p" dist/APK_BADGING.txt)
+            echo "Private test APK version: $version (code $version_code)"
+            test "$version_code" = "44"
           fi
           cp "$apk" "dist/WEST-v${version}-release.apk"
           (cd dist && sha256sum "WEST-v${version}-release.apk" > SHA256SUMS.txt)
