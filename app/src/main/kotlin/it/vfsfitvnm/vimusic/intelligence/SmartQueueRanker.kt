@@ -31,6 +31,35 @@ internal object SmartQueueRanker {
         value.split(Regex("(?i)\\s*(?:,|;|&|\\bfeat\\.?\\s+|\\bft\\.?\\s+)\\s*"))
             .map(::normalize).filter(String::isNotEmpty).toSet()
 
+    private val versionPattern = Regex("""(?i)\b(karaoke|instrumental|cover|nightcore|sped up|slowed|remix|live|acoustic)\b""")
+    private fun version(title: String) = versionPattern.find(title)?.value?.lowercase().orEmpty()
+
+    // Script is evidence about writing systems, not a claimed song language.
+    private fun script(title: String): Int {
+        val devanagari = title.count { it in '\u0900'..'\u097f' }
+        val arabic = title.count { it in '\u0600'..'\u06ff' }
+        val latin = title.count { it in 'a'..'z' || it in 'A'..'Z' }
+        return when {
+            devanagari >= 3 && devanagari > arabic && devanagari > latin -> 1
+            arabic >= 3 && arabic > devanagari && arabic > latin -> 2
+            latin >= 4 && latin > devanagari && latin > arabic -> 3
+            else -> 0
+        }
+    }
+
+    private fun contextScore(current: Track?, item: Track): Double {
+        if (current == null) return 0.0
+        val currentScript = script(current.title)
+        val itemScript = script(item.title)
+        val scriptScore = if (currentScript == 0 || itemScript == 0) 0.0
+            else if (currentScript == itemScript && currentScript != 3) 9.0
+            else if (currentScript != itemScript && currentScript != 3 && itemScript != 3) -18.0 else 0.0
+        val currentVersion = version(current.title)
+        val itemVersion = version(item.title)
+        val versionScore = if (itemVersion.isNotBlank() && itemVersion != currentVersion) -20.0 else 0.0
+        return scriptScore + versionScore
+    }
+
     private fun sharesArtist(a: String, b: String): Boolean =
         artistKeys(a).intersect(artistKeys(b)).isNotEmpty()
 
@@ -110,7 +139,7 @@ internal object SmartQueueRanker {
                     if (signals.style == "Discover") 24.0 else 16.0
                 } else 0.0
                 val skipPenalty = if (item.id in signals.skippedSongs) 48.0 else 0.0
-                item to (providerScore + (if (sameArtist) artistWeight else 0.0) + personalization - repeatPenalty - skipPenalty)
+                item to (providerScore + (if (sameArtist) artistWeight else 0.0) + personalization + contextScore(current, item) - repeatPenalty - skipPenalty)
             }
             .sortedByDescending { it.second }
             .toList()

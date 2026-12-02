@@ -6,6 +6,7 @@ on:
     branches:
       - main
       - west-fix
+      - west-v0.5.26
     tags:
       - 'v*'
   pull_request:

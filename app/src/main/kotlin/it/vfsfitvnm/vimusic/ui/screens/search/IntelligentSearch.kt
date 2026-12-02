@@ -78,6 +78,9 @@ internal fun IntelligentSearch(onSearch: (String)->Unit, sharedInput: String? = 
     val scope = rememberCoroutineScope()
     val typography=LocalAppearance.current.typography
     var retry by remember { mutableStateOf(0) }
+    var aiBusy by remember { mutableStateOf(false) }
+    var aiStatus by remember { mutableStateOf("") }
+    val latestInput by rememberUpdatedState(input)
     val online = !offline && !request.offline && !request.lyricsOnly && kind in listOf("Songs","All") && request.remoteQuery.length>=2
     var remote by remember(request.remoteQuery,online) { mutableStateOf(if(online) SearchPages.get(request.remoteQuery).orEmpty() else emptyList()) }
     var status by remember(request.remoteQuery,online) { mutableStateOf("") }
@@ -118,6 +121,25 @@ internal fun IntelligentSearch(onSearch: (String)->Unit, sharedInput: String? = 
             SecondaryTextButton(text = if (request.lyricsOnly) "Exit lyrics search" else "Lyrics search", onClick = {
                 changeInput(if (request.lyricsOnly) input.substringAfter(':').trim() else "lyrics: " + input)
             })
+        }
+        if (!offline && !request.offline && !request.lyricsOnly && input.isNotBlank()) {
+            SecondaryTextButton(text = if (aiBusy) "AI is thinking…" else "Refine with AI", onClick = {
+                if (!aiBusy && input.isNotBlank()) {
+                    val submitted = input
+                    aiBusy = true
+                    aiStatus = ""
+                    scope.launch {
+                        try {
+                            val result = AiMusicSearch.refine(submitted)
+                            if (latestInput == submitted && result != null) changeInput(result)
+                            else if (latestInput == submitted) aiStatus = "AI unavailable. Normal search still works."
+                        } finally { aiBusy = false }
+                    }
+                }
+            })
+            BasicText("Optional: sends your typed query to Gemini; Google may use free-tier requests to improve its products. No library or history is sent.",
+                Modifier.padding(horizontal = 8.dp), style = typography.xs)
+            if (aiStatus.isNotBlank()) BasicText(aiStatus, Modifier.padding(8.dp), style = typography.xs)
         }
         if (filters) {
             val (colors, type) = LocalAppearance.current

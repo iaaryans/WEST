@@ -34,7 +34,7 @@ class MainApplication : Application(), ImageLoaderFactory {
                     .maxSizeBytes(
                         preferences.getEnum(
                             coilDiskCacheMaxSizeKey,
-                            CoilDiskCacheMaxSize.`128MB`
+                            CoilDiskCacheMaxSize.`64MB`
                         ).bytes
                     )
                     .build()
