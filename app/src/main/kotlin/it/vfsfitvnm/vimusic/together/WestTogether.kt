@@ -85,7 +85,8 @@ object WestTogether {
     private var lastCommandBase = -1L
     data class SyncDiagnostics(val offsetMs: Long? = null, val rttMs: Long? = null,
         val seq: Long = -1L, val driftMs: Long? = null, val history: List<Long> = emptyList(),
-        val commandMs: Long? = null, val state: String = "Disconnected")
+        val commandMs: Long? = null, val state: String = "Disconnected",
+        val route: String = "None", val reconnects: Int = 0)
     private val diagnosticsMutable = MutableStateFlow(SyncDiagnostics())
     val diagnostics = diagnosticsMutable.asStateFlow()
 
@@ -557,6 +558,7 @@ object WestTogether {
     }
 
     private fun connect(s: Session, attempt: Int) {
+        diagnosticsMutable.value = diagnosticsMutable.value.copy(route = if (socketBase == DEFAULT_SERVER) "Render direct" else "Cloudflare")
         val request = Request.Builder().url(socketBase + "/ws/parties/" + s.code)
             .header("Authorization", "Bearer " + s.token).build()
         lastFrameAt = SystemClock.elapsedRealtime()
@@ -620,7 +622,7 @@ object WestTogether {
         correction?.cancel()
         clockBatch?.cancel()
         scheduled?.cancel()
-        diagnosticsMutable.value = diagnosticsMutable.value.copy(state = "Reconnecting", driftMs = null)
+        diagnosticsMutable.value = diagnosticsMutable.value.copy(state = "Reconnecting", driftMs = null, reconnects = diagnosticsMutable.value.reconnects + 1)
         clockSynced = false
         readySeq = -1L
         preloadJob?.cancel()

@@ -23,20 +23,20 @@
 
 WEST is a free, ad-free Android music client that streams from YouTube Music. It started as a rework of [ViMusic](https://github.com/vfsfitvnm/ViMusic) and grew into its own player: reliable playback, a personalized Home, mood-based discovery, listening statistics with a Wrapped-style annual summary, Spotify playlist import, branded song share cards, and a built-in updater that fetches new versions straight from GitHub Releases.
 
-No account, no ads, no tracking of your library — your playlists, history and statistics live in your device's private storage.
+No account is required. Your local playlists and listening history stay on the device. Optional analytics are off by default in v0.5.28; Gemini sends explicitly submitted search text to the configured service. Together transmits room and playback information to its backend.
 
 ## Download
 
 | | |
 | --- | --- |
-| **Latest release** | [**WEST v0.5.10**](https://github.com/iaaryans/WEST/releases/latest) — 28 November 2026 |
-| **Direct APK** | [`WEST-v0.5.10.apk`](https://github.com/iaaryans/WEST/releases/download/v0.5.10/WEST-v0.5.10.apk) (~6 MB, signed, R8-optimized) |
-| **Checksum** | [`SHA256-v0.5.10.txt`](https://github.com/iaaryans/WEST/releases/download/v0.5.10/SHA256-v0.5.10.txt) |
+| **Latest release** | [**WEST v0.5.27**](https://github.com/iaaryans/WEST/releases/latest) — 2 December 2026 |
+| **Direct APK** | [`WEST-v0.5.27.apk`](https://github.com/iaaryans/WEST/releases/download/v0.5.27/WEST-v0.5.27.apk) (~6 MB, signed, R8-optimized) |
+| **Checksum** | [`SHA256-v0.5.27.txt`](https://github.com/iaaryans/WEST/releases/download/v0.5.27/SHA256-v0.5.27.txt) |
 | **Requires** | Android 5.0 (API 21) or newer |
 
 **Install:**
 
-1. Download `WEST-v0.5.10.apk` from the release page.
+1. Download `WEST-v0.5.27.apk` from the release page.
 2. Open it on your device and allow installs from that source when Android asks.
 3. Launch WEST and start listening.
 
@@ -87,6 +87,13 @@ Already installed? The in-app updater detects new releases automatically — see
 
 WEST checks for new releases on launch and resume, polls while the app is in the foreground, and can run periodic background checks with a notification when a new version drops. Updates are downloaded through the app and installed with your confirmation — nothing is installed silently. A manual check is always available in **Settings → About → Check for updates**.
 
+## Together, privacy and reliability
+
+- Together uses a single Render room authority. Cloudflare optionally proxies room previews and WebSockets, with direct Render fallback. Rooms are not yet durable across Render restarts.
+- Optional Gemini search refines catalog queries. Provider quotas apply; the backend uses a small short-lived memory cache of successful results.
+- From v0.5.28, usage analytics are opt-in. Local crash reports are opt-in and shared only by the user. Storage presets preserve manual choice. The updater verifies SHA-256 and the installed signing certificate before handing the APK to Android.
+- A release build requires the existing signing key and the configured `WEST_GATEWAY_URL` repository variable for Cloudflare activation.
+
 ## Technology
 
 | | |
@@ -117,7 +124,7 @@ Release APKs are built and signed by GitHub Actions: every push runs the JVM tes
 
 | Version | Released | Highlights |
 | --- | --- | --- |
-| [v0.5.10](https://github.com/iaaryans/WEST/releases/tag/v0.5.10) | 28 Nov 2026 | New launcher icon, update reliability, Dynamic theme default |
+| [v0.5.27](https://github.com/iaaryans/WEST/releases/tag/v0.5.27) | 28 Nov 2026 | New launcher icon, update reliability, Dynamic theme default |
 | [v0.5.9](https://github.com/iaaryans/WEST/releases/tag/v0.5.9) | 27 Nov 2026 | Automated signed release pipeline |
 | [v0.5.8](https://github.com/iaaryans/WEST/releases/tag/v0.5.8) | 27 Nov 2026 | Branded song share cards |
 | [v0.5.7](https://github.com/iaaryans/WEST/releases/tag/v0.5.7) | 26 Nov 2026 | Immersive HD artwork + the big feature wave (see below) |
@@ -125,14 +132,14 @@ Release APKs are built and signed by GitHub Actions: every push runs the JVM tes
 | v0.5.5 | Nov 2026 | WEST Wrapped wordmark — shipped in v0.5.7 |
 | [v0.5.4](https://github.com/iaaryans/WEST/releases/tag/v0.5.4) | 01 Oct 2026 | First public release |
 
-### v0.5.10 — Fresh look and update reliability (28 November 2026)
+### v0.5.27 — Fresh look and update reliability (28 November 2026)
 
 - New WEST launcher icon: white rounded-square tile with the red sound-wave, including an adaptive icon and a monochrome layer for Android 13+ themed icons.
 - Fixed repeated update prompts: the updater now validates the package ID, release version and increasing version code before offering an update.
 - CI now rejects tag/APK version mismatches, so a release always matches its tag.
 - Dynamic (Material You) theme is now the default; existing theme choices are preserved.
 - Home recommendation rows simplified, and Now Playing uses themed, accessible play/pause icons.
-- ([Full changelog](https://github.com/iaaryans/WEST/compare/v0.5.9...v0.5.10) · [PR #10](https://github.com/iaaryans/WEST/pull/10))
+- ([Full changelog](https://github.com/iaaryans/WEST/compare/v0.5.9...v0.5.27) · [PR #10](https://github.com/iaaryans/WEST/pull/10))
 
 ### v0.5.9 — Automated signed releases (27 November 2026)
 

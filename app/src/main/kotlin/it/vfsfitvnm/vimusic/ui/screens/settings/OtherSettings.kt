@@ -32,6 +32,8 @@ import it.vfsfitvnm.vimusic.Database
 import it.vfsfitvnm.vimusic.intelligence.IntelligencePreferences
 import it.vfsfitvnm.vimusic.personalization.TasteProfileStore
 import it.vfsfitvnm.vimusic.utils.preferences
+import it.vfsfitvnm.vimusic.utils.WestAnalytics
+import it.vfsfitvnm.vimusic.utils.LocalCrashReport
 import it.vfsfitvnm.vimusic.LocalPlayerAwareWindowInsets
 import it.vfsfitvnm.vimusic.query
 import it.vfsfitvnm.vimusic.service.PlayerMediaBrowserService
@@ -168,6 +170,9 @@ fun PrivacySettings() {
     var intelligenceDiscovery by rememberPreference(IntelligencePreferences.DISCOVERY, 35)
     var pauseSearchHistory by rememberPreference(pauseSearchHistoryKey, false)
     var autoCheckUpdates by rememberPreference(AppUpdateManager.PREF_AUTO_CHECK, true)
+    var analyticsEnabled by rememberPreference(WestAnalytics.PREF_ENABLED, false)
+    var crashEnabled by rememberPreference(LocalCrashReport.PREF_ENABLED, false)
+    var reportAvailable by remember { mutableStateOf(LocalCrashReport.read(context).isNotBlank()) }
     val notificationPermission = rememberLauncherForActivityResult(
         ActivityResultContracts.RequestPermission()
     ) { granted ->
@@ -184,6 +189,15 @@ fun PrivacySettings() {
 
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
         SettingsHeader("Privacy & history")
+        SettingsGroup("Diagnostics & privacy") {
+            SwitchSettingEntry(title = "Optional usage analytics", text = "Off by default. Sends app events and device/app information to Aptabase when enabled.", isChecked = analyticsEnabled, onCheckedChange = { analyticsEnabled = it })
+            SwitchSettingEntry(title = "Local crash report", text = "Keep only the latest crash type and stack frames on this device. Nothing is uploaded automatically.", isChecked = crashEnabled, onCheckedChange = { crashEnabled = it; if (!it) { LocalCrashReport.clear(context); reportAvailable = false } })
+            SettingsEntry(title = "Share last crash report", text = "Review in your share target. No account, search or playback data is intentionally included.", isEnabled = reportAvailable, onClick = {
+                val report = LocalCrashReport.read(context)
+                if (report.isNotBlank()) context.startActivity(Intent.createChooser(Intent(Intent.ACTION_SEND).apply { type = "text/plain"; putExtra(Intent.EXTRA_TEXT, report) }, "Share WEST crash report"))
+            })
+            SettingsEntry(title = "Delete local crash report", text = "Remove the saved diagnostic report", isEnabled = reportAvailable, onClick = { LocalCrashReport.clear(context); reportAvailable = false })
+        }
         SettingsGroup("Search history") {
 
             SwitchSettingEntry(

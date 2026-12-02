@@ -500,6 +500,7 @@ private fun SyncDebugPanel() {
     val (palette, typography) = LocalAppearance.current
     TogetherCard {
         BasicText("Sync diagnostics", style = typography.m.color(palette.text))
+        BasicText("Route: ${stats.route} · reconnects: ${stats.reconnects}", style = typography.m.color(palette.text))
         BasicText("RTT: ${stats.rttMs ?: "—"} ms · drift: ${stats.driftMs ?: "—"} ms",
             style = typography.xs.color(palette.textSecondary))
         BasicText("Server − monotonic offset: ${stats.offsetMs ?: "—"} ms",

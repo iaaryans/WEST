@@ -16,6 +16,7 @@ import it.vfsfitvnm.vimusic.utils.preferences
 class MainApplication : Application(), ImageLoaderFactory {
     override fun onCreate() {
         super.onCreate()
+        it.vfsfitvnm.vimusic.utils.LocalCrashReport.install(this)
         DatabaseInitializer()
         MusicBrowseCache.initialize(this)
         WestAnalytics.initialize(this, "A-EU-0738338387")

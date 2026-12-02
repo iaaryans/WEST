@@ -1,0 +1,6 @@
+WEST v0.5.28
+• Opt-in analytics and local crash reports.
+• SHA-256 and signing certificate checks for downloaded updates.
+• Storage presets and less frequent background update checks.
+• Together route and reconnect diagnostics.
+• Bounded short-lived Gemini response cache and improved search queue variant filtering.

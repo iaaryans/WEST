@@ -68,6 +68,11 @@ fun CacheSettings() {
         SettingsHeader("Storage")
         SettingsDescription("Older unused cached resources are cleared when limits are reached. Restart WEST to apply new limits. Higher limits improve offline playback.")
         val totalCache = (Coil.imageLoader(context).diskCache?.size ?: 0L) + (binder?.cache?.cacheSpace ?: 0L)
+        SettingsGroup("Storage presets") {
+            SettingsEntry(title = "Low storage", text = "64 MB artwork + 32 MB audio; applies on restart", onClick = { coilDiskCacheMaxSize = CoilDiskCacheMaxSize.`64MB`; exoPlayerDiskCacheMaxSize = ExoPlayerDiskCacheMaxSize.`32MB` })
+            SettingsEntry(title = "Balanced storage", text = "64 MB artwork + 512 MB audio; applies on restart", onClick = { coilDiskCacheMaxSize = CoilDiskCacheMaxSize.`64MB`; exoPlayerDiskCacheMaxSize = ExoPlayerDiskCacheMaxSize.`512MB` })
+            SettingsEntry(title = "More offline cache", text = "256 MB artwork + 2 GB audio; applies on restart", onClick = { coilDiskCacheMaxSize = CoilDiskCacheMaxSize.`256MB`; exoPlayerDiskCacheMaxSize = ExoPlayerDiskCacheMaxSize.`2GB` })
+        }
         SettingsGroup("Total cache in use") {
             CacheUsage(Formatter.formatShortFileSize(context, totalCache), totalCache, null)
         }

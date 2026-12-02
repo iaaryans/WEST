@@ -85,17 +85,21 @@ internal class GitHubReleaseClient(
             ?: throw IOException("Latest release has no assets")
         var apkUrl: String? = null
         var apkSize = 0L
+        var apkSha256: String? = null
+        var checksumUrl: String? = null
         for (i in 0 until assets.length()) {
             val asset = assets.optJSONObject(i) ?: continue
+            val assetName = asset.optString("name")
+            if (assetName == "SHA256-$tagName.txt") checksumUrl = asset.optString("browser_download_url").takeIf { trustedAsset(it, tagName, assetName) }
             val contentType = asset.optString("content_type")
             val downloadUrl = asset.optString("browser_download_url")
             val size = asset.optLong("size", 0L)
             val isApk = contentType.equals(APK_MIME, ignoreCase = true) ||
                 downloadUrl.endsWith(".apk", ignoreCase = true)
-            if (!isApk) continue
+            if (!isApk || assetName != "WEST-$tagName.apk" || !trustedAsset(downloadUrl, tagName, assetName)) continue
             apkUrl = downloadUrl
             apkSize = size
-            break
+            apkSha256 = asset.optString("digest").removePrefix("sha256:").takeIf { it.matches(Regex("[a-fA-F0-9]{64}")) }
         }
         if (apkUrl.isNullOrBlank()) {
             throw IOException("No APK asset found in latest release")
@@ -107,9 +111,26 @@ internal class GitHubReleaseClient(
             body = body,
             apkUrl = apkUrl,
             apkSize = apkSize,
-            publishedAt = publishedAt
+            publishedAt = publishedAt,
+            apkSha256 = apkSha256,
+            checksumUrl = checksumUrl
         )
     }
+
+    suspend fun expectedChecksum(release: WestRelease): String {
+        release.apkSha256?.let { return it }
+        val url = release.checksumUrl ?: throw IOException("Release checksum missing")
+        val response = client.get(url)
+        if (!response.status.isSuccess()) throw IOException("Checksum download failed")
+        val text = response.bodyAsText()
+        if (text.length > 4096) throw IOException("Checksum document too large")
+        return ApkIntegrity.parseChecksum(text, "WEST-${release.rawTagName}.apk")
+            ?: throw IOException("Invalid release checksum")
+    }
+
+    private fun trustedAsset(url: String, tag: String, name: String): Boolean =
+        tag.matches(Regex("v[0-9]+(?:\\.[0-9]+){2}")) &&
+            url == "https://github.com/iaaryans/WEST/releases/download/$tag/$name"
 
     private companion object {
         const val DEFAULT_LATEST_ENDPOINT = "https://api.github.com/repos/iaaryans/WEST/releases/latest"

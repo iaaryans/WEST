@@ -33,3 +33,11 @@ func TestMusicAIBudget(t *testing.T) {
         t.Fatal("quota not enforced")
     }
 }
+
+func TestMusicQueryCacheExpiry(t *testing.T) {
+    now := time.Unix(1700000000,0)
+    key := [32]byte{42}
+    cacheMusicQuery(key,"Hindi songs",now)
+    if v,ok := cachedMusicQuery(key,now.Add(time.Minute)); !ok || v != "Hindi songs" { t.Fatal("cache miss") }
+    if _,ok := cachedMusicQuery(key,now.Add(11*time.Minute)); ok { t.Fatal("expired entry served") }
+}

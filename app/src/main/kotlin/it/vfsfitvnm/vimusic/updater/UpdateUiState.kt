@@ -9,7 +9,9 @@ data class WestRelease(
     val body: String,
     val apkUrl: String,
     val apkSize: Long,
-    val publishedAt: String?
+    val publishedAt: String?,
+    val apkSha256: String? = null,
+    val checksumUrl: String? = null
 )
 
 sealed class UpdateUiState {

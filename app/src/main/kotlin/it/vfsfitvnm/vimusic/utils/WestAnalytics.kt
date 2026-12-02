@@ -17,6 +17,9 @@ import java.util.concurrent.Executors
 import java.util.concurrent.TimeUnit
 
 object WestAnalytics {
+    const val PREF_ENABLED = "westOptionalAnalytics"
+    @Volatile private var appContext: Context? = null
+    private fun enabled(): Boolean = appContext?.preferences?.getBoolean(PREF_ENABLED, false) == true
     private const val SDK_VERSION = "aptabase-kotlin@0.0.8"
     private val SESSION_TIMEOUT: Long = TimeUnit.HOURS.toMillis(1)
 
@@ -47,6 +50,7 @@ object WestAnalytics {
         }
 
     fun initialize(context: Context, key: String) {
+        appContext = context.applicationContext
         try {
             val parts = key.split("-")
             if (parts.size != 3 || !hosts.containsKey(parts[1])) {
@@ -76,10 +80,12 @@ object WestAnalytics {
     }
 
     fun trackEvent(eventName: String, props: Map<String, Any> = emptyMap()) {
+        if (!enabled()) return
         val currentKey = appKey ?: return
         val targetUrl = apiUrl ?: return
 
         executor.execute {
+            if (!enabled()) return@execute
             try {
                 val now = Date()
                 if (now.time - lastTouched.time > SESSION_TIMEOUT) {
@@ -106,6 +112,7 @@ object WestAnalytics {
                     }
                 }
 
+                if (!enabled()) return@execute
                 val url = URL(targetUrl)
                 val conn = (url.openConnection() as? HttpURLConnection) ?: return@execute
                 try {

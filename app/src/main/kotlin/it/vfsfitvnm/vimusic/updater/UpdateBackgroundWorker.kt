@@ -111,12 +111,12 @@ class UpdateBackgroundWorker(context: Context, params: WorkerParameters) :
                 NotificationManagerCompat.from(context).cancel(NOTIFICATION_ID)
                 return
             }
-            val request = PeriodicWorkRequestBuilder<UpdateBackgroundWorker>(15, TimeUnit.MINUTES)
-                .setInitialDelay(15, TimeUnit.MINUTES)
+            val request = PeriodicWorkRequestBuilder<UpdateBackgroundWorker>(60, TimeUnit.MINUTES)
+                .setInitialDelay(60, TimeUnit.MINUTES)
                 .setConstraints(Constraints.Builder().setRequiredNetworkType(NetworkType.CONNECTED).build())
                 .setBackoffCriteria(BackoffPolicy.EXPONENTIAL, 5, TimeUnit.MINUTES)
                 .build()
-            manager.enqueueUniquePeriodicWork(WORK_NAME, ExistingPeriodicWorkPolicy.KEEP, request)
+            manager.enqueueUniquePeriodicWork(WORK_NAME, ExistingPeriodicWorkPolicy.UPDATE, request)
         }
     }
 }
