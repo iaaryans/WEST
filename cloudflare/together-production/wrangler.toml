@@ -1,5 +1,6 @@
 # Candidate only: no public route or production deployment enabled.
 # Initial isolated deployment after configuring the dedicated production branch.
+# Optional WEST_RUNTIME_TEST_KEY and WEST_RUNTIME_TEST_UNTIL must be runtime secrets, never committed.
 name = "west-together-production"
 main = "worker.mjs"
 compatibility_date = "2026-11-01"

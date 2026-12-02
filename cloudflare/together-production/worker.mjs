@@ -2,6 +2,7 @@ import {DurableObject} from "cloudflare:workers";
 import {create,join,leave,view,control,name,RoomError} from "../together-v2/room.mjs";
 import {route,newCode,GRACE,schedule,sweep} from "./admission.mjs";
 import {productionControl} from "./playback.mjs";
+import {admissionMode} from "./test-gate.mjs";
 const LIMIT=16384;
 const json=(data,status=200)=>new Response(JSON.stringify(data),{status,headers:{"content-type":"application/json","cache-control":"no-store"}});
 const fail=(status,error)=>json({error},status);
@@ -15,14 +16,15 @@ async function body(req){
  const bytes=new Uint8Array(size);let off=0;for(const c of chunks){bytes.set(c,off);off+=c.length;}
  try{return JSON.parse(new TextDecoder().decode(bytes));}catch{throw new RoomError("invalid_json");}
 }
-const roomStub=(env,code)=>env.WEST_PUBLIC_ROOMS.get(env.WEST_PUBLIC_ROOMS.idFromName(code));
+const roomStub=(env,code,mode)=>env.WEST_PUBLIC_ROOMS.get(env.WEST_PUBLIC_ROOMS.idFromName(mode==="test"?"runtime-test:"+code:code));
 export default {async fetch(req,env){
  try{
   // Fail closed, including when bindings or configuration are missing.
-  if(env.WEST_PUBLIC_ENABLED!=="true")return fail(503,"disabled");
+  const access=await admissionMode(env,req.headers.get("x-west-runtime-test-key"));
+  if(!access)return fail(503,"disabled");
   const url=new URL(req.url),r=route(url.pathname,req.method);
   if(!r||url.search)return fail(404,"not_found");
-  if(r.kind==="health")return json({service:"WEST Together",protocol:2});
+  if(r.kind==="health")return json({service:"WEST Together",protocol:2,...(access.mode==="test"?{mode:"protected_test"}:{})});
   const ip=req.headers.get("CF-Connecting-IP");
   if(!ip||!env.WEST_REQUEST_LIMIT||!env.WEST_CREATE_LIMIT)return fail(503,"admission_unavailable");
   if(!(await env.WEST_REQUEST_LIMIT.limit({key:ip})).success)return fail(429,"rate_limited");
@@ -32,13 +34,15 @@ export default {async fetch(req,env){
    if(!Number.isInteger(maxMembers)||maxMembers<2||maxMembers>10)return fail(400,"invalid_request");
    for(let i=0;i<6;i++){
     const code=newCode();
-    const res=await roomStub(env,code).fetch(new Request("https://internal/v2/rooms/"+code+"/create",{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify({displayName,maxMembers})}));
+    const res=await roomStub(env,code,access.mode).fetch(new Request("https://internal/v2/rooms/"+code+"/create",{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify({displayName,maxMembers,testUntil:access.until})}));
     if(res.status!==409)return res;
     await res.body?.cancel();
    }
    return fail(503,"code_unavailable");
   }
-  return await roomStub(env,r.code).fetch(req);
+  // The test credential is checked only at the edge, never stored in rooms.
+  const headers=new Headers(req.headers);headers.delete("x-west-runtime-test-key");
+  return await roomStub(env,r.code,access.mode).fetch(new Request(req,{headers}));
  }catch(e){return e instanceof RoomError?fail(e.status,e.message):fail(503,"unavailable");}
 }};
 export class WestPublicRoom extends DurableObject{
@@ -62,6 +66,7 @@ export class WestPublicRoom extends DurableObject{
    const old=this.load();if(old&&old.expiresAt>Date.now())return fail(409,"room_exists");
    if(old)for(const ws of this.ctx.getWebSockets()){try{ws.close(4004,"room expired");}catch{}}
    const input=await body(req),h=await this.newMember(name(input),true),s=create(init[1],crypto.randomUUID(),h.m,Date.now(),input.maxMembers);
+   if(Number.isFinite(input.testUntil))s.expiresAt=Math.min(s.expiresAt,input.testUntil);
    await this.persist(s);return json({token:h.raw,memberId:h.m.id,room:this.snapshot(s)},201);
   }
   const r=route(u.pathname,req.method);if(!r?.code||u.search)return fail(404,"not_found");
