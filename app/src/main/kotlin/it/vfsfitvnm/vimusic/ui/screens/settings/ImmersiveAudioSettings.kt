@@ -3,6 +3,18 @@ package it.vfsfitvnm.vimusic.ui.screens.settings
 import android.content.Intent
 import android.provider.Settings
 import androidx.compose.foundation.Canvas
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.tween
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.runtime.saveable.rememberSaveable
+import it.vfsfitvnm.vimusic.ui.components.themed.LocalReducedMotion
+import it.vfsfitvnm.vimusic.LocalPlayerServiceBinder
+import androidx.media3.common.Player
+import kotlin.math.sin
+import kotlin.math.PI
+import kotlin.math.abs
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.*
@@ -39,6 +51,7 @@ import kotlinx.coroutines.withContext
 internal fun ImmersiveAudioSettings(onEqualizer: () -> Unit) {
     val context = LocalContext.current
     val (palette, type) = LocalAppearance.current
+    var expanded by rememberSaveable { mutableStateOf(false) }
     var mode by rememberPreference(immersiveAudioModeKey, ImmersiveAudioMode.Automatic)
     var capabilities by remember { mutableStateOf<AudioDeviceCapabilities?>(null) }
     val openSoundSettings: () -> Unit = {
@@ -56,50 +69,35 @@ internal fun ImmersiveAudioSettings(onEqualizer: () -> Unit) {
         }
     }
 
-    SettingsGroup("Immersive Audio") {
+    SettingsGroup("Audio Studio") {
         Column(Modifier.fillMaxWidth().background(palette.background1).padding(16.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.spacedBy(6.dp)) {
-            Canvas(Modifier.fillMaxWidth().height(104.dp)) {
-                val center = this.center
-                rotate(-18f, center) {
-                    repeat(6) { i ->
-                        val width = size.width * (.20f + i * .12f)
-                        val height = size.height * (.22f + i * .12f)
-                        drawOval(palette.accent.copy(alpha = .80f - i * .10f),
-                            Offset(center.x - width / 2, center.y - height / 2),
-                            Size(width, height), style = Stroke(1.4.dp.toPx()))
+            verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            SonicAura(mode)
+            BasicText("Sound, reimagined.", style = type.l.semiBold.copy(color = palette.text))
+            BasicText("WEST Sound Engine", style = type.xxs.copy(color = palette.textSecondary))
+            Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(24.dp)).background(palette.background2).padding(3.dp),
+                horizontalArrangement = Arrangement.spacedBy(3.dp)) {
+                ImmersiveAudioMode.values().sortedBy { if (it == ImmersiveAudioMode.Automatic) 0 else if (it == ImmersiveAudioMode.Original) 1 else 2 }.forEach { choice ->
+                    val active = choice == mode
+                    val label = when (choice) {
+                        ImmersiveAudioMode.Automatic -> "Automatic"
+                        ImmersiveAudioMode.Original -> "Original"
+                        ImmersiveAudioMode.Spatial -> "Spatial"
+                    }
+                    Box(Modifier.weight(1f).clip(RoundedCornerShape(22.dp))
+                        .background(if (active) palette.accent.copy(alpha = .22f) else palette.background2)
+                        .selectable(active, role = Role.RadioButton, onClick = { mode = choice })
+                        .heightIn(min = 44.dp).padding(horizontal = 4.dp, vertical = 10.dp),
+                        contentAlignment = Alignment.Center) {
+                        BasicText(label, style = type.xxs.semiBold.copy(color = if (active) palette.accent else palette.textSecondary))
                     }
                 }
-                drawCircle(palette.accent.copy(alpha = .28f), 21.dp.toPx(), center)
-                drawCircle(palette.accent, 21.dp.toPx(), center, style = Stroke(2.dp.toPx()))
-                repeat(5) { i ->
-                    val height = (if (i == 2) 22 else if (i == 1 || i == 3) 15 else 9).dp.toPx()
-                    val x = center.x + (i - 2) * 6.dp.toPx()
-                    drawLine(palette.text, Offset(x, center.y - height / 2), Offset(x, center.y + height / 2),
-                        strokeWidth = 2.dp.toPx(), cap = androidx.compose.ui.graphics.StrokeCap.Round)
-                }
-            }
-            BasicText("Feel every dimension.", style = type.l.semiBold.copy(color = palette.text))
-            BasicText("WEST Immersive Audio", style = type.xxs.copy(color = palette.textSecondary))
-        }
-        SettingsDescription("PLAYBACK MODE")
-        ImmersiveAudioMode.values().forEach { choice ->
-            val active = choice == mode
-            Row(Modifier.fillMaxWidth().background(palette.background1)
-                .selectable(active, role = Role.RadioButton, onClick = { mode = choice })
-                .heightIn(min = 56.dp).padding(horizontal = 14.dp, vertical = 10.dp),
-                verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
-                    BasicText(choice.title, style = type.xs.semiBold.copy(color = palette.text))
-                    BasicText(choice.description, style = type.xxs.copy(color = palette.textSecondary))
-                }
-                Box(Modifier.size(21.dp).border(1.5.dp, if (active) palette.accent else palette.textSecondary, CircleShape),
-                    contentAlignment = Alignment.Center) {
-                    if (active) Box(Modifier.size(11.dp).background(palette.accent, CircleShape))
-                }
             }
         }
+        SettingsEntry("Advanced settings", "", onClick = { expanded = !expanded },
+            trailingContent = { BasicText(if (expanded) "−" else "+", style = type.s.copy(color = palette.textSecondary)) })
+        if (expanded) {
         SettingsDescription("Spatial audio is controlled by Android and the audio device. Original Stereo disables app-requested spatialization; it does not downmix multichannel tracks.")
         SettingsDescription("DEVICE CAPABILITIES")
         // Only advertise a named effect when reported by the framework.
@@ -111,10 +109,11 @@ internal fun ImmersiveAudioSettings(onEqualizer: () -> Unit) {
         if (capabilities?.let { it.jocDecoder || it.directJoc } == true) {
             SettingsEntry(title = "Dolby audio format compatibility", text = "", onClick = null)
         }
-        SettingsEntry(title = "Head Tracking", text = "", onClick = null,
-            trailingContent = { CapabilityDot(capabilities?.headTracking, "Head tracker availability") })
-        SettingsEntry(title = "Equalizer", text = "", onClick = onEqualizer)
+        if (capabilities?.headTracking == true) SettingsEntry(title = "Head Tracking", text = "", onClick = null,
+            trailingContent = { CapabilityDot(true, "Head tracker availability") })
+        SettingsEntry(title = "System equalizer", text = "", onClick = onEqualizer)
         SettingsDescription("Device audio effects follow your phone's settings. Some devices do not report their Dolby controls to apps; use System sound settings to manage them.")
+        }
     }
 }
 
@@ -126,4 +125,54 @@ private fun CapabilityDot(supported: Boolean?, description: String) {
         .semantics { contentDescription = description + when (supported) {
             true -> ": available"; false -> ": not available"; null -> ": checking"
         } })
+}
+
+/** Ambient motion, not a fabricated audio measurement. Respects reduced motion. */
+@Composable
+private fun SonicAura(mode: ImmersiveAudioMode) {
+    val palette = LocalAppearance.current.colorPalette
+    val reduce = LocalReducedMotion.current
+    val player = LocalPlayerServiceBinder.current?.player
+    var playing by remember(player) { mutableStateOf(player?.isPlaying == true) }
+    DisposableEffect(player) {
+        val listener = object : Player.Listener {
+            override fun onIsPlayingChanged(isPlaying: Boolean) { playing = isPlaying }
+        }
+        player?.addListener(listener)
+        onDispose { player?.removeListener(listener) }
+    }
+    val phase = remember { Animatable(0f) }
+    LaunchedEffect(reduce, playing) {
+        if (reduce) {
+            phase.snapTo(0f)
+        } else {
+            while (true) {
+                phase.animateTo(1f, tween(if (playing) 5200 else 9500, easing = LinearEasing))
+                phase.snapTo(0f)
+            }
+        }
+    }
+    Canvas(Modifier.fillMaxWidth().height(184.dp)) {
+        val t = phase.value * (2 * PI).toFloat()
+        val c = center
+        val radius = minOf(size.width, size.height) * .44f
+        val breath = 1f + .045f * sin(t)
+        drawCircle(Brush.radialGradient(listOf(palette.accent.copy(alpha = .25f), palette.accent.copy(alpha = 0f)),
+            center = c, radius = radius * 1.15f), radius * 1.15f, c)
+        repeat(11) { i ->
+            val r = radius * (.35f + i * .065f) * breath
+            val squash = if (mode == ImmersiveAudioMode.Spatial) .70f + .08f * sin(t + i * .3f) else 1f
+            rotate(if (mode == ImmersiveAudioMode.Spatial) 18f + 16f * sin(t + i * .3f) else 0f, c) {
+                drawOval(palette.accent.copy(alpha = .72f - i * .045f),
+                    Offset(c.x-r,c.y-r*squash), Size(r*2,r*2*squash), style = Stroke(1.1.dp.toPx()))
+            }
+        }
+        repeat(25) { i ->
+            val amplitude = .22f + .78f * abs(sin(i * .61f + t) * sin(i * .23f - t))
+            val h = radius * .52f * amplitude * if (playing) 1f else .55f
+            val x = c.x + (i-12) * radius / 17f
+            drawLine(palette.accent.copy(alpha = .92f), Offset(x,c.y-h/2), Offset(x,c.y+h/2),
+                strokeWidth = 2.4.dp.toPx(), cap = androidx.compose.ui.graphics.StrokeCap.Round)
+        }
+    }
 }
