@@ -39,6 +39,8 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicText
 import androidx.compose.runtime.Composable
+import it.vfsfitvnm.vimusic.audio.rememberAudioFormat
+import it.vfsfitvnm.vimusic.audio.audioFormatLabel
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -93,6 +95,10 @@ fun Controls(
 
     val binder = LocalPlayerServiceBinder.current
     binder?.player ?: return
+
+    val selectedAudioFormat = rememberAudioFormat(binder.player, mediaId)
+    var studioOpen by rememberSaveable { mutableStateOf(false) }
+    if (studioOpen) it.vfsfitvnm.vimusic.ui.screens.settings.AudioStudioDialog { studioOpen = false }
 
     var trackLoopEnabled by rememberPreference(trackLoopEnabledKey, defaultValue = false)
 
@@ -192,6 +198,15 @@ fun Controls(
                     .padding(10.dp)
                     .graphicsLayer { scaleX = favoritePulse.value; scaleY = favoritePulse.value }
             )
+        }
+
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            val label = selectedAudioFormat?.let(::audioFormatLabel).orEmpty()
+            BasicText(label, Modifier.weight(1f), style = typography.xxs.copy(color = colorPalette.textSecondary),
+                maxLines = 1, overflow = TextOverflow.Ellipsis)
+            IconButton(icon = R.drawable.equalizer, color = colorPalette.accent,
+                description = "Audio Studio", onClick = { studioOpen = true },
+                modifier = Modifier.size(40.dp).padding(9.dp))
         }
 
         Spacer(

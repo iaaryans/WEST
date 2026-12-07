@@ -49,7 +49,7 @@ import java.time.ZoneId
 @ExperimentalFoundationApi
 @ExperimentalAnimationApi
 @Composable
-fun TopSongsScreen() {
+fun TopSongsScreen(categorySelector: (@Composable () -> Unit)? = null) {
     val (colorPalette) = LocalAppearance.current
     val binder = LocalPlayerServiceBinder.current
 
@@ -87,7 +87,7 @@ fun TopSongsScreen() {
             .fillMaxSize()
     ) {
         item(key = "header", contentType = 0) {
-            InsightHeader("Top Songs") {
+            InsightHeader(if (categorySelector == null) "Top Songs" else "Top Charts") {
                 HeaderIconButton(
                     icon = R.drawable.sort,
                     color = colorPalette.text,
@@ -95,6 +95,8 @@ fun TopSongsScreen() {
                 )
             }
         }
+
+        if (categorySelector != null) item(key = "category-selector") { categorySelector() }
 
         item(key = "period") { InsightRankingPeriod(periodType) { periodType = it } }
 

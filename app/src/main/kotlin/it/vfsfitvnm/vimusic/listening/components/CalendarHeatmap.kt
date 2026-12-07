@@ -1,6 +1,11 @@
 package it.vfsfitvnm.vimusic.listening.components
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -38,7 +43,9 @@ import kotlin.math.sqrt
 fun CalendarHeatmap(
     yearMonth: YearMonth,
     dayStats: Map<LocalDate, DailyListening>,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    selectedDay: LocalDate? = null,
+    onDaySelected: ((LocalDate) -> Unit)? = null
 ) {
     val (colorPalette, typography) = LocalAppearance.current
 
@@ -71,6 +78,13 @@ fun CalendarHeatmap(
                             .aspectRatio(1f)
                             .clip(RoundedCornerShape(6.dp))
                             .background(cellColor(date?.let { dayStats[it]?.playedMs } ?: 0L, peak, colorPalette.background1, colorPalette.accent))
+                            .then(if (date != null && date == selectedDay)
+                                Modifier.border(2.dp, colorPalette.text, RoundedCornerShape(6.dp)) else Modifier)
+                            .then(if (date != null && onDaySelected != null && !date.isAfter(LocalDate.now()))
+                                Modifier.selectable(selected = date == selectedDay, role = Role.Button,
+                                    onClick = { onDaySelected(date) })
+                                    .semantics { contentDescription = date.toString() }
+                                else Modifier)
                     ) {
                         if (date != null) {
                             val active = (dayStats[date]?.playedMs ?: 0L) > 0

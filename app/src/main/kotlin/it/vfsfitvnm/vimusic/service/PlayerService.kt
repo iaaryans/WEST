@@ -22,7 +22,6 @@ import android.media.MediaDescription
 import android.media.MediaMetadata
 import android.os.Bundle
 import android.media.audiofx.AudioEffect
-import android.media.audiofx.LoudnessEnhancer
 import android.media.session.MediaSession
 import android.media.session.PlaybackState
 import android.net.Uri
@@ -38,6 +37,15 @@ import androidx.core.content.getSystemService
 import androidx.core.net.toUri
 import androidx.core.text.isDigitsOnly
 import androidx.media3.common.AudioAttributes
+import androidx.media3.exoplayer.audio.AudioCapabilities
+import it.vfsfitvnm.vimusic.audio.ImmersiveAudioMode
+import it.vfsfitvnm.vimusic.audio.StudioAudioProcessor
+import it.vfsfitvnm.vimusic.audio.StudioDspConfig
+import it.vfsfitvnm.vimusic.audio.studioDspConfig
+import it.vfsfitvnm.vimusic.audio.studioDspKeys
+import it.vfsfitvnm.vimusic.audio.normalizationGain
+import it.vfsfitvnm.vimusic.audio.westAudioAttributes
+import it.vfsfitvnm.vimusic.utils.immersiveAudioModeKey
 import androidx.media3.common.C
 import androidx.media3.common.MediaItem
 import androidx.media3.common.PlaybackException
@@ -185,7 +193,11 @@ class PlayerService : InvincibleService(), Player.Listener, PlaybackStatsListene
     private var audioManager: AudioManager? = null
     private var audioDeviceCallback: AudioDeviceCallback? = null
 
-    private var loudnessEnhancer: LoudnessEnhancer? = null
+    private val studioProcessor = StudioAudioProcessor()
+
+    private fun refreshStudioDsp(inParty: Boolean = it.vfsfitvnm.vimusic.together.WestTogether.active) {
+        studioProcessor.config = if (inParty || preferences.getEnum(immersiveAudioModeKey, ImmersiveAudioMode.Automatic) == ImmersiveAudioMode.Original) StudioDspConfig() else studioDspConfig(preferences)
+    }
 
     private val binder = Binder()
 
@@ -259,14 +271,12 @@ class PlayerService : InvincibleService(), Player.Listener, PlaybackStatsListene
         }
         cache = SimpleCache(directory, cacheEvictor, StandaloneDatabaseProvider(this))
 
+        refreshStudioDsp()
         player = ExoPlayer.Builder(this, createRendersFactory(), createMediaSourceFactory())
             .setHandleAudioBecomingNoisy(true)
             .setWakeMode(C.WAKE_MODE_LOCAL)
             .setAudioAttributes(
-                AudioAttributes.Builder()
-                    .setUsage(C.USAGE_MEDIA)
-                    .setContentType(C.AUDIO_CONTENT_TYPE_MUSIC)
-                    .build(),
+                westAudioAttributes(preferences.getEnum(immersiveAudioModeKey, ImmersiveAudioMode.Automatic)),
                 true
             )
             .setUsePlatformDiagnostics(false)
@@ -318,6 +328,8 @@ class PlayerService : InvincibleService(), Player.Listener, PlaybackStatsListene
                 .map { it.code.isNotBlank() }.distinctUntilChanged().collectLatest { inParty ->
                 if (destroyed) return@collectLatest
                 updatePartyWakeLock(inParty)
+                refreshStudioDsp(inParty)
+                maybeNormalizeVolume()
                 player.skipSilenceEnabled = !inParty && preferences.getBoolean(skipSilenceKey, false)
                 if (inParty) {
                     val notice = notification()
@@ -383,7 +395,6 @@ class PlayerService : InvincibleService(), Player.Listener, PlaybackStatsListene
         mediaSession.release()
         cache.release()
 
-        loudnessEnhancer?.release()
 
         super.onDestroy()
     }
@@ -659,39 +670,18 @@ class PlayerService : InvincibleService(), Player.Listener, PlaybackStatsListene
     }
 
     private fun maybeNormalizeVolume() {
-        if (!preferences.getBoolean(volumeNormalizationKey, false)) {
-            loudnessEnhancer?.enabled = false
-            loudnessEnhancer?.release()
-            loudnessEnhancer = null
-            volumeNormalizationJob?.cancel()
-            player.volume = 1f
-            return
-        }
-
-        if (loudnessEnhancer == null) {
-            // Some devices ship without the LoudnessEnhancer audio effect; an
-            // unguarded constructor used to crash the service on media-item
-            // transitions. Disable normalization instead of crashing.
-            loudnessEnhancer = try {
-                LoudnessEnhancer(player.audioSessionId)
-            } catch (e: Exception) {
-                android.util.Log.w(
-                    "WEST_Player",
-                    "LoudnessEnhancer unavailable; volume normalization disabled",
-                    e
-                )
-                null
-            }
-        }
-
-        player.currentMediaItem?.mediaId?.let { songId ->
-            volumeNormalizationJob?.cancel()
-            volumeNormalizationJob = coroutineScope.launch(Dispatchers.Main) {
-                Database.loudnessDb(songId).cancellable().collectLatest { loudnessDb ->
-                    try {
-                        loudnessEnhancer?.setTargetGain(-((loudnessDb ?: 0f) * 100).toInt() + 500)
-                        loudnessEnhancer?.enabled = true
-                    } catch (_: Exception) { }
+        volumeNormalizationJob?.cancel()
+        studioProcessor.normalization = 1.0
+        if (!preferences.getBoolean(volumeNormalizationKey, false) ||
+            it.vfsfitvnm.vimusic.together.WestTogether.active ||
+            preferences.getEnum(immersiveAudioModeKey, ImmersiveAudioMode.Automatic) == ImmersiveAudioMode.Original) return
+        val songId = player.currentMediaItem?.mediaId ?: return
+        volumeNormalizationJob = coroutineScope.launch(Dispatchers.Main) {
+            Database.loudnessDb(songId).cancellable().collectLatest { loudnessDb ->
+                if (player.currentMediaItem?.mediaId == songId &&
+                    !it.vfsfitvnm.vimusic.together.WestTogether.active &&
+                    preferences.getBoolean(volumeNormalizationKey, false)) {
+                    studioProcessor.normalization = normalizationGain(loudnessDb)
                 }
             }
         }
@@ -839,11 +829,18 @@ class PlayerService : InvincibleService(), Player.Listener, PlaybackStatsListene
     }
 
     override fun onSharedPreferenceChanged(sharedPreferences: SharedPreferences, key: String?) {
+        if (key in studioDspKeys) { refreshStudioDsp(); return }
         when (key) {
             persistentQueueKey -> {
                 isPersistentQueueEnabled = sharedPreferences.getBoolean(key, true)
                 if (isPersistentQueueEnabled) maybeSavePlayerQueue()
                 else it.vfsfitvnm.vimusic.transaction { Database.clearQueue() }
+            }
+
+            immersiveAudioModeKey -> if (::player.isInitialized) {
+                player.setAudioAttributes(westAudioAttributes(sharedPreferences.getEnum(immersiveAudioModeKey, ImmersiveAudioMode.Automatic)), true)
+                refreshStudioDsp()
+                maybeNormalizeVolume()
             }
 
             volumeNormalizationKey -> maybeNormalizeVolume()
@@ -1110,12 +1107,13 @@ class PlayerService : InvincibleService(), Player.Listener, PlaybackStatsListene
 
     private fun createRendersFactory(): RenderersFactory {
         val audioSink = DefaultAudioSink.Builder()
+            .setAudioCapabilities(AudioCapabilities.getCapabilities(this))
             .setEnableFloatOutput(false)
             .setEnableAudioTrackPlaybackParams(false)
             .setOffloadMode(DefaultAudioSink.OFFLOAD_MODE_DISABLED)
             .setAudioProcessorChain(
                 DefaultAudioProcessorChain(
-                    emptyArray(),
+                    arrayOf(studioProcessor),
                     SilenceSkippingAudioProcessor(2_000_000L, 20_000L, 256),
                     SonicAudioProcessor()
                 )
@@ -1136,6 +1134,10 @@ class PlayerService : InvincibleService(), Player.Listener, PlaybackStatsListene
     }
 
     inner class Binder : AndroidBinder() {
+        internal fun subscribeStudioMeter() = studioProcessor.subscribeMeter()
+        internal fun unsubscribeStudioMeter() = studioProcessor.unsubscribeMeter()
+        internal fun studioMeterSnapshot(): FloatArray? = studioProcessor.meterSnapshot()
+
         val player: ExoPlayer
             get() = this@PlayerService.player
 

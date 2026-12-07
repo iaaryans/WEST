@@ -395,15 +395,6 @@ fun QuickPicks(
                 }
             }
 
-            item(key = "shortcuts-title", contentType = "shelf-title") { HomeShelfTitle("Shortcuts") }
-                item(key = "shortcuts", contentType = "shortcuts") {
-                HomeHorizontalRow(contentPadding = PaddingValues(horizontal = 8.dp)) {
-                    item { ActionLabel("Find music", onFind) }
-                    if (hasLibrary != false) item { ActionLabel("Build a timed mix", onMix) }
-                    item { ActionLabel("Import from Spotify", onImport) }
-                    item { ActionLabel("Offline music", onOffline) }
-                }
-            }
         }
         }
     }
@@ -551,8 +542,9 @@ private fun HomeNowPlayingShelf(onOpenPlayer: () -> Unit) {
     val item = current ?: return
     val art = Dimensions.thumbnails.song
     HomeShelfTitle(if (playing) "Now Playing" else "Continue Listening")
-    Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp)
-        .background(palette.glassSurface, RoundedCornerShape(16.dp)),
+    Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp)
+        .clip(RoundedCornerShape(16.dp))
+        .background(palette.glassSurface),
         verticalAlignment = Alignment.CenterVertically) {
         Box(Modifier.weight(1f).clip(RoundedCornerShape(16.dp))
             .clickable(onClickLabel = "Open Now Playing", onClick = onOpenPlayer)) {

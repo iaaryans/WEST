@@ -53,6 +53,7 @@ import it.vfsfitvnm.vimusic.listening.domain.formatPlural
 import it.vfsfitvnm.vimusic.ui.components.themed.Header
 import it.vfsfitvnm.vimusic.ui.components.themed.HeaderIconButton
 import it.vfsfitvnm.vimusic.ui.styling.LocalAppearance
+import it.vfsfitvnm.vimusic.ui.screens.search.rememberHistoryContent
 import it.vfsfitvnm.vimusic.utils.secondary
 import it.vfsfitvnm.vimusic.utils.semiBold
 import java.time.LocalDate
@@ -79,6 +80,20 @@ fun ListeningCalendarScreen() {
 
     var monthKey by rememberSaveable { mutableStateOf(YearMonth.now(zone).toString()) }
     val yearMonth = remember(monthKey) { YearMonth.parse(monthKey) }
+    var selectedDayKey by rememberSaveable { mutableStateOf(LocalDate.now(zone).toString()) }
+    val selectedDay = LocalDate.parse(selectedDayKey)
+    fun selectDay(day: LocalDate) {
+        selectedDayKey = day.toString()
+        monthKey = YearMonth.from(day).toString()
+    }
+    fun selectMonth(month: YearMonth) {
+        if (month > YearMonth.now(zone)) return
+        selectDay(if (month == YearMonth.now(zone)) LocalDate.now(zone) else month.atDay(1))
+    }
+    val historyContent = rememberHistoryContent(
+        day = selectedDay.atStartOfDay(zone).toInstant().toEpochMilli(),
+        onDayChange = { millis -> selectDay(java.time.Instant.ofEpochMilli(millis).atZone(zone).toLocalDate()) }
+    )
 
     var points by persistList<ListeningPointRow>("listening/calendarPoints")
     var allTimePoints by persistList<ListeningPointRow>("listening/calendarAllTime")
@@ -118,17 +133,18 @@ fun ListeningCalendarScreen() {
             .fillMaxSize()
     ) {
         item(key = "header", contentType = 0) {
-            InsightHeader("Listening Calendar") {
+            InsightHeader("Activity") {
                 HeaderIconButton(
                     icon = R.drawable.chevron_back,
                     color = colorPalette.text,
-                    onClick = { monthKey = yearMonth.minusMonths(1).toString() }
+                    onClick = { selectMonth(yearMonth.minusMonths(1)) }
                 )
 
                 HeaderIconButton(
                     icon = R.drawable.chevron_forward,
                     color = colorPalette.text,
-                    onClick = { monthKey = yearMonth.plusMonths(1).toString() }
+                    enabled = yearMonth < YearMonth.now(zone),
+                    onClick = { selectMonth(yearMonth.plusMonths(1)) }
                 )
             }
         }
@@ -158,11 +174,15 @@ fun ListeningCalendarScreen() {
             ) {
                 CalendarHeatmap(
                     yearMonth = yearMonth,
-                    dayStats = dayStats
+                    dayStats = dayStats,
+                    selectedDay = selectedDay,
+                    onDaySelected = { selectDay(it) }
                 )
                 HeatmapLegend()
             }
         }
+
+        historyContent()
 
         item(key = "weekdays", contentType = 3) {
             Column(

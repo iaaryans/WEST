@@ -37,7 +37,7 @@ private fun HomeSongRowContent(
     val titleStyle = typography.xs.semiBold
     val authorStyle = typography.xs.semiBold.secondary
     val durationStyle = typography.xxs.secondary.medium
-    Row(modifier.padding(vertical = Dimensions.itemsVerticalPadding, horizontal = 16.dp)
+    Row(modifier.padding(top = Dimensions.itemsVerticalPadding, bottom = Dimensions.itemsVerticalPadding, end = 8.dp)
         .fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp),
         verticalAlignment = Alignment.CenterVertically) {
         SmoothArtwork(url = artworkUrl, targetPixels = pixels,

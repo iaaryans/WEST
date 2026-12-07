@@ -157,6 +157,10 @@ class MainActivity : ComponentActivity(), PersistMapOwner {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
 
+        // Keep upgraded installs and explicit choices unchanged. Only a fresh
+        // installation without a saved theme starts with Dynamic + Dark.
+        initializeSignatureAppearance()
+
         @Suppress("DEPRECATION", "UNCHECKED_CAST")
         persistMap = lastCustomNonConfigurationInstance as? PersistMap ?: PersistMap()
 
@@ -233,10 +237,17 @@ class MainActivity : ComponentActivity(), PersistMapOwner {
                 var bitmapListenerJob: Job? = null
 
                 fun setDynamicPalette(colorPaletteMode: ColorPaletteMode) {
+                    bitmapListenerJob?.cancel()
                     val isDark =
                         colorPaletteMode == ColorPaletteMode.Dark || (colorPaletteMode == ColorPaletteMode.System && isSystemInDarkTheme)
 
+                    if (binder == null) {
+                        val palette = colorPaletteOf(ColorPaletteName.Dynamic, colorPaletteMode, isSystemInDarkTheme)
+                        setSystemBarAppearance(palette.isDark)
+                        appearance = appearance.copy(colorPalette = palette, typography = appearance.typography.copy(palette.text))
+                    }
                     binder?.setBitmapListener { bitmap: Bitmap? ->
+                        bitmapListenerJob?.cancel()
                         if (bitmap == null) {
                             val colorPalette =
                                 colorPaletteOf(
@@ -386,6 +397,7 @@ class MainActivity : ComponentActivity(), PersistMapOwner {
                 val windowsInsets = WindowInsets.systemBars
                 val bottomDp = with(density) { windowsInsets.getBottom(density).toDp() }
 
+                var browseDockLift by remember { mutableStateOf(0.dp) }
                 val playerBottomSheetState = rememberBottomSheetState(
                     dismissedBound = 0.dp,
                     collapsedBound = Dimensions.collapsedPlayer + bottomDp,
@@ -438,13 +450,15 @@ class MainActivity : ComponentActivity(), PersistMapOwner {
                                 onPlaylistUrl = { url ->
                                     onNewIntent(Intent.parseUri(url, 0))
                                 },
-                                onOpenPlayer = playerBottomSheetState::expandSoft
+                                onOpenPlayer = playerBottomSheetState::expandSoft,
+                                onBrowseDockLift = { browseDockLift = it }
                             )
                         }
                     }
 
                     Player(
                         layoutState = playerBottomSheetState,
+                        dockLift = browseDockLift,
                         modifier = Modifier
                             .align(Alignment.BottomCenter)
                     )
@@ -623,6 +637,20 @@ class MainActivity : ComponentActivity(), PersistMapOwner {
         }
 
         super.onDestroy()
+    }
+
+    @Suppress("DEPRECATION")
+    private fun initializeSignatureAppearance() {
+        val prefs = preferences
+        if (prefs.contains(colorPaletteNameKey) || prefs.contains(colorPaletteModeKey)) return
+        val freshInstall = runCatching {
+            val info = packageManager.getPackageInfo(packageName, 0)
+            info.firstInstallTime == info.lastUpdateTime && !TasteProfileStore.completed(prefs)
+        }.getOrDefault(false)
+        if (freshInstall) {
+            prefs.edit().putString(colorPaletteNameKey, ColorPaletteName.Dynamic.name)
+                .putString(colorPaletteModeKey, ColorPaletteMode.Dark.name).apply()
+        }
     }
 
     private fun setSystemBarAppearance(isDark: Boolean) {

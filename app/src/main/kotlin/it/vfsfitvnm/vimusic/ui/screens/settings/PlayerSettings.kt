@@ -45,7 +45,6 @@ fun PlayerSettings() {
         false
     )
     var skipSilence by rememberPreference(skipSilenceKey, false)
-    var volumeNormalization by rememberPreference(volumeNormalizationKey, false)
 
     val activityResultLauncher =
         rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) { }
@@ -87,6 +86,19 @@ fun PlayerSettings() {
 
         }
 
+        ImmersiveAudioSettings(onEqualizer = {
+            val intent = Intent(AudioEffect.ACTION_DISPLAY_AUDIO_EFFECT_CONTROL_PANEL).apply {
+                binder?.player?.audioSessionId?.let { putExtra(AudioEffect.EXTRA_AUDIO_SESSION, it) }
+                putExtra(AudioEffect.EXTRA_PACKAGE_NAME, context.packageName)
+                putExtra(AudioEffect.EXTRA_CONTENT_TYPE, AudioEffect.CONTENT_TYPE_MUSIC)
+            }
+            try {
+                activityResultLauncher.launch(intent)
+            } catch (e: ActivityNotFoundException) {
+                context.toast("Couldn't find an application to equalize audio")
+            }
+        })
+
         SettingsGroup("Audio") {
 
             SwitchSettingEntry(
@@ -98,32 +110,9 @@ fun PlayerSettings() {
                 }
             )
 
-            SwitchSettingEntry(
-                title = "Loudness normalization",
-                text = "Adjust the volume to a fixed level",
-                isChecked = volumeNormalization,
-                onCheckedChange = {
-                    volumeNormalization = it
-                }
-            )
 
-            SettingsEntry(
-                title = "Equalizer",
-                text = "Interact with the system equalizer",
-                onClick = {
-                    val intent = Intent(AudioEffect.ACTION_DISPLAY_AUDIO_EFFECT_CONTROL_PANEL).apply {
-                        putExtra(AudioEffect.EXTRA_AUDIO_SESSION, binder?.player?.audioSessionId)
-                        putExtra(AudioEffect.EXTRA_PACKAGE_NAME, context.packageName)
-                        putExtra(AudioEffect.EXTRA_CONTENT_TYPE, AudioEffect.CONTENT_TYPE_MUSIC)
-                    }
 
-                    try {
-                        activityResultLauncher.launch(intent)
-                    } catch (e: ActivityNotFoundException) {
-                        context.toast("Couldn't find an application to equalize audio")
-                    }
-                }
-            )
+
         }
     }
 }
