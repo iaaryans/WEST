@@ -92,7 +92,7 @@ class SearchNavigationTest {
                 val clipboard = it.getSystemService(android.content.Context.CLIPBOARD_SERVICE) as android.content.ClipboardManager
                 clipboard.setPrimaryClip(android.content.ClipData.newPlainText("query", "  $term  "))
             }
-            click("Paste")
+            click("Text you copied")
             find("result category") { it.text?.toString() == "Songs" }
             find("pasted result") { !it.isEditable && it.text?.toString() == term }
         }

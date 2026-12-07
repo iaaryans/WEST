@@ -290,7 +290,7 @@ private fun ListeningOverviewTab(
             ) {
                 Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                     BasicText("WEST WRAPPED", style = typography.xxs.semiBold.copy(color = colorPalette.accent))
-                    BasicText("Your year in music", style = typography.xl.semiBold)
+                    BasicText("Your year in music", style = typography.l.semiBold)
                     BasicText("Explore your year preview", style = typography.xs.secondary)
                 }
                 BasicText("›", style = typography.xxl.semiBold.copy(color = colorPalette.accent))

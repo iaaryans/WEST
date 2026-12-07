@@ -4,6 +4,14 @@ import android.content.ClipboardManager
 import android.content.Context
 import android.view.ViewTreeObserver
 import android.widget.Toast
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.shrinkVertically
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.EnterTransition
+import androidx.compose.animation.ExitTransition
+import androidx.compose.foundation.border
 import androidx.compose.foundation.background
 import androidx.compose.foundation.Canvas
 import androidx.compose.ui.geometry.Offset
@@ -31,6 +39,9 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import it.vfsfitvnm.vimusic.ui.styling.LocalAppearance
+import it.vfsfitvnm.vimusic.ui.styling.detailSurface
+import it.vfsfitvnm.vimusic.ui.components.themed.LocalReducedMotion
+import it.vfsfitvnm.vimusic.utils.semiBold
 import it.vfsfitvnm.vimusic.utils.preferences
 import it.vfsfitvnm.vimusic.utils.medium
 
@@ -76,7 +87,7 @@ internal fun SearchShortcuts(
         prefs.edit().putStringSet(key, next).apply()
         pins = next
     }
-    if (term.isNotEmpty() || hasCopiedText) Row(
+    if (term.isNotEmpty()) Row(
         Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 4.dp),
         horizontalArrangement = Arrangement.spacedBy(8.dp),
         verticalAlignment = Alignment.CenterVertically
@@ -85,7 +96,15 @@ internal fun SearchShortcuts(
             SearchActionChip(if (term in pins) "Unpin" else "Pin", term in pins,
                 modifier = Modifier.weight(1f), icon = "pin") { toggle(term) }
         }
-        if (hasCopiedText) SearchActionChip("Paste", modifier = Modifier.weight(1f), icon = "paste") {
+    }
+    val reducedMotion = LocalReducedMotion.current
+    AnimatedVisibility(
+        visible = hasCopiedText,
+        enter = if (reducedMotion) EnterTransition.None else fadeIn() + expandVertically(),
+        exit = if (reducedMotion) ExitTransition.None else fadeOut() + shrinkVertically()
+    ) {
+        CopiedTextSuggestion {
+            if (!hasCopiedText) return@CopiedTextSuggestion
             val copied = runCatching { clipboard.getText()?.text?.trim().orEmpty() }.getOrDefault("")
             if (copied.isNotEmpty()) onSearch(copied)
             else {
@@ -111,6 +130,41 @@ internal fun SearchShortcuts(
                     SearchActionChip("Unpin", onClick = { toggle(saved) })
                 }
             }
+        }
+    }
+}
+
+/** A contextual, privacy-preserving clipboard action, not a preview of copied content. */
+@Composable
+private fun CopiedTextSuggestion(onClick: () -> Unit) {
+    val (palette, type) = LocalAppearance.current
+    val shape = RoundedCornerShape(18.dp)
+    Row(
+        Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 4.dp)
+            .clip(shape).background(palette.detailSurface)
+            .border(1.dp, palette.text.copy(alpha = .10f), shape)
+            .clickable(role = Role.Button, onClickLabel = "Search copied text", onClick = onClick)
+            .padding(horizontal = 12.dp, vertical = 10.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(12.dp)
+    ) {
+        Box(Modifier.size(42.dp).clip(RoundedCornerShape(12.dp))
+            .background(palette.accent.copy(alpha = .18f)), contentAlignment = Alignment.Center) {
+            SearchActionIcon("paste", palette.accent)
+        }
+        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+            BasicText("Text you copied", style = type.xs.semiBold.copy(color = palette.text),
+                maxLines = 1, overflow = TextOverflow.Ellipsis)
+            BasicText("Tap to search", style = type.xxs.copy(color = palette.textSecondary),
+                maxLines = 1, overflow = TextOverflow.Ellipsis)
+        }
+        Canvas(Modifier.size(20.dp)) {
+            val stroke = 1.8.dp.toPx()
+            val start = Offset(size.width * .28f, size.height * .72f)
+            val end = Offset(size.width * .72f, size.height * .28f)
+            drawLine(palette.accent, start, end, stroke)
+            drawLine(palette.accent, Offset(size.width * .35f, end.y), end, stroke)
+            drawLine(palette.accent, end, Offset(end.x, size.height * .65f), stroke)
         }
     }
 }
