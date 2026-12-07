@@ -47,6 +47,7 @@ import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.Dp
 import it.vfsfitvnm.vimusic.LocalPlayerAwareWindowInsets
 import it.vfsfitvnm.vimusic.R
 import it.vfsfitvnm.vimusic.ui.styling.LocalAppearance
@@ -103,9 +104,13 @@ internal fun BrowseBackdrop(modifier: Modifier = Modifier) {
     }
 }
 
+internal val BrowseDockBottomGap = 6.dp
+// The mini-player already has 4dp of internal vertical inset; this yields 8dp visual spacing.
+internal val BrowseDockPlayerLiftExtra = 4.dp
+
 @OptIn(ExperimentalAnimationApi::class)
 @Composable
-fun BrowseShell(index: Int, select: (Int) -> Unit, content: @Composable (Int) -> Unit) {
+fun BrowseShell(index: Int, select: (Int) -> Unit, onDockHeight: (Dp) -> Unit = {}, content: @Composable (Int) -> Unit) {
     val (palette, type) = LocalAppearance.current
     val insets = LocalPlayerAwareWindowInsets.current
     // Keep per-tab LazyList position and onboarding-safe screen state while
@@ -169,11 +174,11 @@ fun BrowseShell(index: Int, select: (Int) -> Unit, content: @Composable (Int) ->
     } else Box(Modifier.fillMaxSize()) {
         val density = LocalDensity.current
         var dockHeight by remember { mutableStateOf(60.dp) }
-        val dockGap = 10.dp
+        val dockGap = BrowseDockBottomGap
         // The dock overlays the page instead of occupying a full-width layout row.
         // Scrollable children still receive sufficient bottom content padding,
         // including the actual dock height, player and system gesture insets.
-        val pageInsets = insets.add(WindowInsets(bottom = dockHeight + dockGap + 6.dp))
+        val pageInsets = insets.add(WindowInsets(bottom = dockHeight + dockGap + BrowseDockPlayerLiftExtra + 6.dp))
         Box(Modifier.fillMaxSize().clipToBounds()) {
             CompositionLocalProvider(LocalPlayerAwareWindowInsets provides pageInsets) { page() }
         }
@@ -184,9 +189,13 @@ fun BrowseShell(index: Int, select: (Int) -> Unit, content: @Composable (Int) ->
         val target = drag ?: index.toFloat()
         val position by animateFloatAsState(target, tween(if (reduced || drag != null) 0 else 250, easing = FastOutSlowInEasing))
         Row(Modifier.align(Alignment.BottomCenter).fillMaxWidth()
-            .padding(insets.only(WindowInsetsSides.Horizontal + WindowInsetsSides.Bottom).asPaddingValues())
+            .padding(WindowInsets.systemBars.only(WindowInsetsSides.Horizontal + WindowInsetsSides.Bottom).asPaddingValues())
             .padding(start = 14.dp, end = 14.dp, bottom = dockGap)
-            .onSizeChanged { measured -> dockHeight = with(density) { measured.height.toDp() } }
+            .onSizeChanged { measured ->
+                val height = with(density) { measured.height.toDp() }
+                dockHeight = height
+                onDockHeight(height)
+            }
             .clip(CircleShape)
             .background(palette.dockSurface).border(1.dp, palette.text.copy(alpha = .10f), CircleShape).padding(3.dp)
             .drawBehind {

@@ -12,6 +12,12 @@ import it.vfsfitvnm.vimusic.ui.components.themed.BrowseShell
 import androidx.compose.animation.ExperimentalAnimationApi
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.SideEffect
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.dp
+import it.vfsfitvnm.vimusic.utils.isLandscape
+import it.vfsfitvnm.vimusic.ui.components.themed.BrowseDockBottomGap
+import it.vfsfitvnm.vimusic.ui.components.themed.BrowseDockPlayerLiftExtra
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.ui.platform.LocalContext
@@ -52,12 +58,18 @@ import it.vfsfitvnm.vimusic.utils.preferences
 @ExperimentalFoundationApi
 @ExperimentalAnimationApi
 @Composable
-fun HomeScreen(onPlaylistUrl: (String) -> Unit, onOpenPlayer: () -> Unit = {}) {
+fun HomeScreen(onPlaylistUrl: (String) -> Unit, onOpenPlayer: () -> Unit = {},
+               onBrowseDockLift: (Dp) -> Unit = {}) {
     val saveableStateHolder = rememberSaveableStateHolder()
 
     // Navigation is session-only: a new browsing session always starts at Home.
     val (index, select) = remember { mutableStateOf(0) }
     var route by remember { mutableStateOf<Route?>(null) }
+    var dockHeight by remember { mutableStateOf(60.dp) }
+    val showBottomDock = route == null && !isLandscape
+    SideEffect {
+        onBrowseDockLift(if (showBottomDock) dockHeight + BrowseDockBottomGap + BrowseDockPlayerLiftExtra else 0.dp)
+    }
     var settingsSection by rememberSaveable { mutableStateOf(0) }
     PersistMapCleanup("home/")
 
@@ -125,7 +137,7 @@ fun HomeScreen(onPlaylistUrl: (String) -> Unit, onOpenPlayer: () -> Unit = {}) {
         }
 
         host {
-            BrowseShell(index, select) { tab ->
+            BrowseShell(index, select, onDockHeight = { dockHeight = it }) { tab ->
                 saveableStateHolder.SaveableStateProvider(tab) {
                     when (tab) {
                         0 -> QuickPicks(onMix = { mixRoute() }, onFind = { select(2) }, onImport = { spotifyImportRoute() },

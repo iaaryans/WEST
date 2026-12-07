@@ -34,6 +34,7 @@ import androidx.compose.ui.input.pointer.util.VelocityTracker
 import androidx.compose.ui.input.pointer.util.addPointerInputChange
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.Velocity
 import kotlinx.coroutines.CoroutineScope
@@ -46,17 +47,13 @@ fun BottomSheet(
     onDismiss: (() -> Unit)? = null,
     collapsedContent: @Composable BoxScope.() -> Unit,
     transitionOverlay: @Composable BoxScope.() -> Unit = {},
+    collapsedLift: Dp = 0.dp,
+    collapsedContentHeight: Dp = state.collapsedBound,
     content: @Composable BoxScope.() -> Unit
 ) {
-    Box(
-        modifier = modifier
-            .offset {
-                val y = (state.expandedBound - state.value)
-                    .roundToPx()
-                    .coerceAtLeast(0)
-                IntOffset(x = 0, y = y)
-            }
-            .pointerInput(state) {
+    // Attach gestures to visible content when lifted so the area below the
+    // mini-player does not intercept the bottom navigation.
+    val dragModifier = Modifier.pointerInput(state) {
                 val velocityTracker = VelocityTracker()
 
                 detectVerticalDragGestures(
@@ -78,11 +75,18 @@ fun BottomSheet(
                     }
                 )
             }
+    val lifted = collapsedLift > 0.dp
+    Box(
+        modifier = modifier
+            .offset {
+                IntOffset(0, state.topOffset(collapsedLift).roundToPx().coerceAtLeast(0))
+            }
+            .then(if (lifted) Modifier else dragModifier)
             .fillMaxSize()
     ) {
         if (!state.isCollapsed) {
             BackHandler(onBack = state::collapseSoft)
-            Box(Modifier.fillMaxSize().graphicsLayer {
+            Box(Modifier.fillMaxSize().then(if (lifted) dragModifier else Modifier).graphicsLayer {
                 alpha = (state.progress * 3f).coerceIn(0f, 1f)
             }, content = content)
         }
@@ -93,14 +97,23 @@ fun BottomSheet(
                     .graphicsLayer {
                         alpha = 1f - (state.progress * 16).coerceAtMost(1f)
                     }
+                    .then(if (lifted) dragModifier else Modifier)
                     .clickable(onClick = state::expandSoft)
                     .fillMaxWidth()
-                    .height(state.collapsedBound),
+                    .height(collapsedContentHeight),
                 content = collapsedContent
             )
         }
         transitionOverlay()
     }
+}
+
+/** The lifted collapsed anchor converges to the unchanged full-screen anchor. */
+internal fun BottomSheetState.topOffset(collapsedLift: Dp): Dp {
+    val fraction = if (value < collapsedBound) {
+        if (collapsedBound > 0.dp) (value / collapsedBound).coerceIn(0f, 1f) else 0f
+    } else (1f - progress).coerceIn(0f, 1f)
+    return expandedBound - value - collapsedLift * fraction
 }
 
 @Stable

@@ -102,6 +102,8 @@ import it.vfsfitvnm.vimusic.R
 import it.vfsfitvnm.vimusic.service.PlayerService
 import it.vfsfitvnm.vimusic.ui.components.BottomSheet
 import it.vfsfitvnm.vimusic.ui.components.BottomSheetState
+import it.vfsfitvnm.vimusic.ui.components.topOffset
+import androidx.compose.ui.unit.Dp
 import it.vfsfitvnm.vimusic.ui.components.LocalMenuState
 import it.vfsfitvnm.vimusic.ui.components.rememberBottomSheetState
 import it.vfsfitvnm.vimusic.ui.components.themed.BaseMediaItemMenu
@@ -127,6 +129,7 @@ import kotlinx.coroutines.launch
 fun Player(
     layoutState: BottomSheetState,
     modifier: Modifier = Modifier,
+    dockLift: Dp = 0.dp,
 ) {
     val menuState = LocalMenuState.current
 
@@ -193,6 +196,9 @@ fun Player(
     val horizontalBottomPaddingValues = windowInsets
         .only(WindowInsetsSides.Horizontal + WindowInsetsSides.Bottom).asPaddingValues()
 
+    val collapsedPadding = if (dockLift > 0.dp) windowInsets.only(WindowInsetsSides.Horizontal).asPaddingValues()
+        else horizontalBottomPaddingValues
+
     OnGlobalRoute {
         layoutState.collapseSoft()
     }
@@ -206,7 +212,7 @@ fun Player(
         derivedStateOf { layoutState.progress > 0f && layoutState.progress < 1f && dock != null && sleeve != null }
     }
     fun Modifier.captureCover(save: (Rect) -> Unit) = onGloballyPositioned { coordinates ->
-        val sheetY = with(density) { (layoutState.expandedBound - layoutState.value).roundToPx() }
+        val sheetY = with(density) { layoutState.topOffset(dockLift).roundToPx().coerceAtLeast(0) }
         val origin = coordinates.positionInRoot() - Offset(0f, sheetY.toFloat())
         save(Rect(origin.x, origin.y, origin.x + coordinates.size.width, origin.y + coordinates.size.height))
     }
@@ -214,14 +220,16 @@ fun Player(
     BottomSheet(
         state = layoutState,
         modifier = modifier,
+        collapsedLift = dockLift,
+        collapsedContentHeight = if (dockLift > 0.dp) Dimensions.collapsedPlayer else layoutState.collapsedBound,
         collapsedContent = {
             Row(
                 horizontalArrangement = Arrangement.spacedBy(12.dp),
                 verticalAlignment = Alignment.CenterVertically,
                 modifier = Modifier
                     .fillMaxSize()
-                    .padding(horizontalBottomPaddingValues)
-                    .padding(horizontal = 10.dp, vertical = 4.dp)
+                    .padding(collapsedPadding)
+                    .padding(horizontal = 14.dp, vertical = 4.dp)
                     .graphicsLayer {
                         translationX = if (reduce) 0f else dockSwipe.value
                         shape = RoundedCornerShape(24.dp)

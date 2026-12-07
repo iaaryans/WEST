@@ -386,6 +386,7 @@ class MainActivity : ComponentActivity(), PersistMapOwner {
                 val windowsInsets = WindowInsets.systemBars
                 val bottomDp = with(density) { windowsInsets.getBottom(density).toDp() }
 
+                var browseDockLift by remember { mutableStateOf(0.dp) }
                 val playerBottomSheetState = rememberBottomSheetState(
                     dismissedBound = 0.dp,
                     collapsedBound = Dimensions.collapsedPlayer + bottomDp,
@@ -438,13 +439,15 @@ class MainActivity : ComponentActivity(), PersistMapOwner {
                                 onPlaylistUrl = { url ->
                                     onNewIntent(Intent.parseUri(url, 0))
                                 },
-                                onOpenPlayer = playerBottomSheetState::expandSoft
+                                onOpenPlayer = playerBottomSheetState::expandSoft,
+                                onBrowseDockLift = { browseDockLift = it }
                             )
                         }
                     }
 
                     Player(
                         layoutState = playerBottomSheetState,
+                        dockLift = browseDockLift,
                         modifier = Modifier
                             .align(Alignment.BottomCenter)
                     )
