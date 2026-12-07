@@ -1,5 +1,8 @@
 package it.vfsfitvnm.vimusic.ui.screens.search
 
+import android.content.ClipboardManager
+import android.content.Context
+import android.view.ViewTreeObserver
 import android.widget.Toast
 import androidx.compose.foundation.background
 import androidx.compose.foundation.Canvas
@@ -23,6 +26,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -35,13 +39,33 @@ import it.vfsfitvnm.vimusic.utils.medium
 internal fun SearchShortcuts(
     input: String,
     onSearch: (String) -> Unit,
-    onHistory: (() -> Unit)? = null,
-    historyActive: Boolean = false,
     onClearFilters: (() -> Unit)? = null,
     showPinned: Boolean = true
 ) {
     val context = LocalContext.current
     val clipboard = LocalClipboardManager.current
+    val view = LocalView.current
+    val systemClipboard = remember(context) { context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager }
+    var hasCopiedText by remember(systemClipboard) { mutableStateOf(false) }
+    DisposableEffect(systemClipboard, view) {
+        fun refresh() {
+            // Check metadata only; read clipboard contents after an explicit Paste tap.
+            hasCopiedText = view.hasWindowFocus() && runCatching {
+                systemClipboard.hasPrimaryClip() && systemClipboard.primaryClipDescription?.hasMimeType("text/*") == true
+            }.getOrDefault(false)
+        }
+        val clipListener = ClipboardManager.OnPrimaryClipChangedListener { refresh() }
+        val focusListener = ViewTreeObserver.OnWindowFocusChangeListener { refresh() }
+        val observer = view.viewTreeObserver
+        systemClipboard.addPrimaryClipChangedListener(clipListener)
+        observer.addOnWindowFocusChangeListener(focusListener)
+        refresh()
+        onDispose {
+            systemClipboard.removePrimaryClipChangedListener(clipListener)
+            if (observer.isAlive) observer.removeOnWindowFocusChangeListener(focusListener)
+            else if (view.viewTreeObserver.isAlive) view.viewTreeObserver.removeOnWindowFocusChangeListener(focusListener)
+        }
+    }
     val prefs = context.preferences
     val key = "pinnedSearchTerms"
     var pins by remember(prefs) { mutableStateOf(prefs.getStringSet(key, emptySet()).orEmpty().toSet()) }
@@ -52,23 +76,22 @@ internal fun SearchShortcuts(
         prefs.edit().putStringSet(key, next).apply()
         pins = next
     }
-    Row(
+    if (term.isNotEmpty() || hasCopiedText) Row(
         Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 4.dp),
         horizontalArrangement = Arrangement.spacedBy(8.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
-        onHistory?.let {
-            SearchActionChip(if (historyActive) "Results" else "History", historyActive,
-                modifier = Modifier.weight(1f), icon = "history", onClick = it)
-        }
         if (term.isNotEmpty()) {
             SearchActionChip(if (term in pins) "Unpin" else "Pin", term in pins,
                 modifier = Modifier.weight(1f), icon = "pin") { toggle(term) }
         }
-        SearchActionChip("Paste", modifier = Modifier.weight(1f), icon = "paste") {
-            val copied = clipboard.getText()?.text?.trim().orEmpty()
+        if (hasCopiedText) SearchActionChip("Paste", modifier = Modifier.weight(1f), icon = "paste") {
+            val copied = runCatching { clipboard.getText()?.text?.trim().orEmpty() }.getOrDefault("")
             if (copied.isNotEmpty()) onSearch(copied)
-            else Toast.makeText(context, "Copy some text to search", Toast.LENGTH_SHORT).show()
+            else {
+                hasCopiedText = false
+                Toast.makeText(context, "No searchable text in clipboard", Toast.LENGTH_SHORT).show()
+            }
         }
     }
     onClearFilters?.let {

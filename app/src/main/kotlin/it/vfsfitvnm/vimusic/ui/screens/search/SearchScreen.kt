@@ -74,7 +74,7 @@ fun SearchScreen(initialTextInput: String, onSearch: (String) -> Unit, onViewPla
             verticalAlignment = Alignment.CenterVertically) {
             IconButton(onClick = submit, icon = R.drawable.search, color = palette.textSecondary,
                 modifier = Modifier.padding(12.dp).size(20.dp), description = "Search")
-            BasicTextField(value = value, onValueChange = { value = it; if (mode == 2) mode = 0 },
+            BasicTextField(value = value, onValueChange = { value = it },
                 modifier = Modifier.weight(1f).onPreviewKeyEvent { event ->
                     val enter = event.key == Key.Enter || event.key == Key.NumPadEnter
                     if (enter && event.type == KeyEventType.KeyDown && event.nativeKeyEvent.repeatCount == 0) submit()
@@ -96,8 +96,6 @@ fun SearchScreen(initialTextInput: String, onSearch: (String) -> Unit, onViewPla
         SearchShortcuts(
             input = value.text,
             onSearch = { query -> mode = 0; value = TextFieldValue(query, TextRange(query.length)); onSearch(query) },
-            onHistory = { mode = if (mode == 2) 0 else 2 },
-            historyActive = mode == 2,
             onClearFilters = if (mode == 1) ({ holder.removeState(1); mode = 0 }) else null,
             showPinned = mode == 0
         )
@@ -107,7 +105,6 @@ fun SearchScreen(initialTextInput: String, onSearch: (String) -> Unit, onViewPla
                     when (mode) {
                         1 -> IntelligentSearch(onSearch, sharedInput = value.text,
                             onSharedInput = { value = TextFieldValue(it, TextRange(it.length)) }, showField = false)
-                        2 -> HeardHistory()
                         else -> OnlineSearch(value, { value = it }, onSearch, voice, onViewPlaylist,
                             decorationBox = { it() }, showHeader = false)
                     }

@@ -551,8 +551,9 @@ private fun HomeNowPlayingShelf(onOpenPlayer: () -> Unit) {
     val item = current ?: return
     val art = Dimensions.thumbnails.song
     HomeShelfTitle(if (playing) "Now Playing" else "Continue Listening")
-    Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp)
-        .background(palette.glassSurface, RoundedCornerShape(16.dp)),
+    Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp)
+        .clip(RoundedCornerShape(16.dp))
+        .background(palette.glassSurface),
         verticalAlignment = Alignment.CenterVertically) {
         Box(Modifier.weight(1f).clip(RoundedCornerShape(16.dp))
             .clickable(onClickLabel = "Open Now Playing", onClick = onOpenPlayer)) {

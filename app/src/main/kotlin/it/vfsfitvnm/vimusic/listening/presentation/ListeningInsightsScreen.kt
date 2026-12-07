@@ -67,6 +67,7 @@ import it.vfsfitvnm.vimusic.ui.components.themed.ValueSelectorDialog
 import it.vfsfitvnm.vimusic.ui.screens.albumRoute
 import it.vfsfitvnm.vimusic.ui.screens.artistRoute
 import it.vfsfitvnm.vimusic.ui.screens.globalRoutes
+import it.vfsfitvnm.vimusic.ui.screens.search.HeardHistory
 import it.vfsfitvnm.vimusic.ui.styling.Dimensions
 import it.vfsfitvnm.vimusic.ui.styling.LocalAppearance
 import it.vfsfitvnm.vimusic.ui.styling.shimmer
@@ -117,6 +118,7 @@ fun ListeningInsightsScreen() {
                     Item(3, "Albums", R.drawable.disc)
                     Item(4, "Calendar", R.drawable.calendar)
                     Item(5, "Wrapped", R.drawable.star)
+                    Item(6, "History", R.drawable.time)
                 }
             ) { currentTabIndex ->
                 saveableStateHolder.SaveableStateProvider(currentTabIndex) {
@@ -137,6 +139,7 @@ fun ListeningInsightsScreen() {
 
                         4 -> ListeningCalendarScreen()
                         5 -> WestWrappedScreen()
+                        6 -> HeardHistory()
                     }
                 }
             }
