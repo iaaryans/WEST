@@ -109,6 +109,7 @@ internal fun ImmersiveAudioSettings(onEqualizer: () -> Unit) {
             }
         }
         StudioNormalizationControl()
+        HeadphoneProfileSettings()
         SettingsEntry("Advanced settings", "", onClick = { expanded = !expanded },
             trailingContent = { BasicText(if (expanded) "−" else "+", style = type.s.copy(color = palette.textSecondary)) })
         if (expanded) {
