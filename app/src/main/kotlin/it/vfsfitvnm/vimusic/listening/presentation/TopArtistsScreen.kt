@@ -44,7 +44,8 @@ import java.time.ZoneId
 @ExperimentalAnimationApi
 @Composable
 fun TopArtistsScreen(
-    onArtistClick: (String) -> Unit
+    onArtistClick: (String) -> Unit,
+    categorySelector: (@Composable () -> Unit)? = null
 ) {
     val (colorPalette) = LocalAppearance.current
 
@@ -68,9 +69,11 @@ fun TopArtistsScreen(
             .fillMaxSize()
     ) {
         item(key = "header", contentType = 0) {
-            InsightHeader("Top Artists") {
+            InsightHeader(if (categorySelector == null) "Top Artists" else "Top Charts") {
                 }
         }
+
+        if (categorySelector != null) item(key = "category-selector") { categorySelector() }
 
         item(key = "period") { InsightRankingPeriod(periodType) { periodType = it } }
 

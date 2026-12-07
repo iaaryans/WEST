@@ -28,6 +28,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicText
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -67,7 +68,8 @@ import it.vfsfitvnm.vimusic.ui.components.themed.ValueSelectorDialog
 import it.vfsfitvnm.vimusic.ui.screens.albumRoute
 import it.vfsfitvnm.vimusic.ui.screens.artistRoute
 import it.vfsfitvnm.vimusic.ui.screens.globalRoutes
-import it.vfsfitvnm.vimusic.ui.screens.search.HeardHistory
+import it.vfsfitvnm.vimusic.ui.components.themed.BrowseBackdrop
+import it.vfsfitvnm.vimusic.ui.components.themed.LocalBrowseBackdrop
 import it.vfsfitvnm.vimusic.ui.styling.Dimensions
 import it.vfsfitvnm.vimusic.ui.styling.LocalAppearance
 import it.vfsfitvnm.vimusic.ui.styling.shimmer
@@ -82,15 +84,15 @@ import java.time.format.DateTimeFormatter
 import java.util.Locale
 
 val listeningStatsRoute = Route0("listeningStatsRoute")
+private val insightsWrappedRoute = Route0("insightsWrappedRoute")
 
 private val shortDate = DateTimeFormatter.ofPattern("d MMM yyyy", Locale.ENGLISH)
 
 /**
  * WEST Listening Insights dashboard.
  *
- * One single route is added to the existing navigation; everything else
- * lives inside this screen as tabs, mirroring how the settings screen is
- * structured, so the integration footprint stays minimal.
+ * Three primary destinations, with rankings grouped by category and
+ * calendar/history combined. Wrapped opens as a separate detail route.
  */
 @ExperimentalFoundationApi
 @ExperimentalAnimationApi
@@ -98,10 +100,20 @@ private val shortDate = DateTimeFormatter.ofPattern("d MMM yyyy", Locale.ENGLISH
 fun ListeningInsightsScreen() {
     val saveableStateHolder = rememberSaveableStateHolder()
 
-    var tabIndex by rememberSaveable { mutableStateOf(0) }
+    var tabIndex by rememberSaveable("insights-three-tab-layout") { mutableStateOf(0) }
+    var chartIndex by rememberSaveable { mutableStateOf(0) }
 
     RouteHandler(listenToGlobalEmitter = true) {
         globalRoutes()
+
+        insightsWrappedRoute {
+            Box(Modifier.fillMaxSize()) {
+                BrowseBackdrop(Modifier.matchParentSize())
+                CompositionLocalProvider(LocalBrowseBackdrop provides true) {
+                    WestWrappedScreen(onBack = pop)
+                }
+            }
+        }
 
         host {
             Scaffold(
@@ -113,33 +125,34 @@ fun ListeningInsightsScreen() {
                 dragTabs = true,
                 tabColumnContent = { Item ->
                     Item(0, "Overview", R.drawable.west_insights)
-                    Item(1, "Songs", R.drawable.musical_notes)
-                    Item(2, "Artists", R.drawable.person)
-                    Item(3, "Albums", R.drawable.disc)
-                    Item(4, "Calendar", R.drawable.calendar)
-                    Item(5, "Wrapped", R.drawable.star)
-                    Item(6, "History", R.drawable.time)
+                    Item(1, "Top Charts", R.drawable.trending)
+                    Item(2, "Activity", R.drawable.calendar)
                 }
             ) { currentTabIndex ->
                 saveableStateHolder.SaveableStateProvider(currentTabIndex) {
                     when (currentTabIndex) {
                         0 -> ListeningOverviewTab(
-                            onOpenTab = { tabIndex = it },
+                            onOpenChart = { chartIndex = it; tabIndex = 1 },
+                            onOpenWrapped = { insightsWrappedRoute() },
                             onArtistClick = { artistRoute(it) }
                         )
 
-                        1 -> TopSongsScreen()
-                        2 -> TopArtistsScreen(
-                            onArtistClick = { artistRoute(it) }
-                        )
+                        1 -> {
+                            val chartHolder = rememberSaveableStateHolder()
+                            val selector: @Composable () -> Unit = {
+                                InsightSegments(listOf("Songs", "Artists", "Albums"), chartIndex,
+                                    { chartIndex = it }, Modifier.padding(horizontal = 16.dp, vertical = 4.dp))
+                            }
+                            chartHolder.SaveableStateProvider(chartIndex) {
+                                when (chartIndex) {
+                                    0 -> TopSongsScreen(categorySelector = selector)
+                                    1 -> TopArtistsScreen(onArtistClick = { artistRoute(it) }, categorySelector = selector)
+                                    2 -> TopAlbumsScreen(onAlbumClick = { albumRoute(it) }, categorySelector = selector)
+                                }
+                            }
+                        }
 
-                        3 -> TopAlbumsScreen(
-                            onAlbumClick = { albumRoute(it) }
-                        )
-
-                        4 -> ListeningCalendarScreen()
-                        5 -> WestWrappedScreen()
-                        6 -> HeardHistory()
+                        2 -> ListeningCalendarScreen()
                     }
                 }
             }
@@ -155,7 +168,8 @@ fun ListeningInsightsScreen() {
 @ExperimentalAnimationApi
 @Composable
 private fun ListeningOverviewTab(
-    onOpenTab: (Int) -> Unit,
+    onOpenChart: (Int) -> Unit,
+    onOpenWrapped: () -> Unit,
     onArtistClick: (String) -> Unit
 ) {
     val (colorPalette, typography) = LocalAppearance.current
@@ -264,6 +278,25 @@ private fun ListeningOverviewTab(
             }
         }
 
+        item(key = "wrapped-entry") {
+            Row(
+                modifier = Modifier.padding(horizontal = 16.dp).fillMaxWidth()
+                    .clip(RoundedCornerShape(22.dp))
+                    .background(colorPalette.detailSurface)
+                    .clickable(onClickLabel = "Open WEST Wrapped", onClick = onOpenWrapped)
+                    .padding(16.dp),
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    BasicText("WEST WRAPPED", style = typography.xxs.semiBold.copy(color = colorPalette.accent))
+                    BasicText("Your year in music", style = typography.xl.semiBold)
+                    BasicText("Explore your year preview", style = typography.xs.secondary)
+                }
+                BasicText("›", style = typography.xxl.semiBold.copy(color = colorPalette.accent))
+            }
+        }
+
         item(key = "top-songs", contentType = 4) {
             Column(
                 verticalArrangement = Arrangement.spacedBy(10.dp),
@@ -292,7 +325,7 @@ private fun ListeningOverviewTab(
                         )
                     }
 
-                    ShowAllButton(onClick = { onOpenTab(1) })
+                    ShowAllButton(onClick = { onOpenChart(0) })
                 }
             }
         }
@@ -321,7 +354,7 @@ private fun ListeningOverviewTab(
                         )
                     }
 
-                    ShowAllButton(onClick = { onOpenTab(2) })
+                    ShowAllButton(onClick = { onOpenChart(1) })
                 }
             }
         }

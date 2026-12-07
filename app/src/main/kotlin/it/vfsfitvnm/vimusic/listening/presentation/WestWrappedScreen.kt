@@ -76,7 +76,7 @@ import kotlinx.coroutines.launch
 @ExperimentalFoundationApi
 @ExperimentalAnimationApi
 @Composable
-fun WestWrappedScreen() {
+fun WestWrappedScreen(onBack: (() -> Unit)? = null) {
     val (colorPalette, typography, thumbnailShape) = LocalAppearance.current
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
@@ -122,6 +122,8 @@ fun WestWrappedScreen() {
         ) {
             item(key = "header", contentType = 0) {
                 InsightHeader("Wrapped") {
+                    if (onBack != null) HeaderIconButton(icon = R.drawable.chevron_back,
+                        color = colorPalette.text, onClick = onBack)
                     HeaderIconButton(
                         icon = R.drawable.calendar,
                         color = colorPalette.text,
