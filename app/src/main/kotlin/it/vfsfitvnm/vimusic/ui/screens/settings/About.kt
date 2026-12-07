@@ -66,7 +66,7 @@ fun About() {
 
         }
 
-        SettingsGroup("Developer") {
+        SettingsGroup("Meet the Team") {
 
             SettingsEntry(
                 title = "Aaryan",
@@ -77,11 +77,17 @@ fun About() {
             )
 
             SettingsEntry(
-                title = "Adarsh",
+                title = "Adarsh Singh",
                 text = "Developer, Designer & Maintainer",
                 onClick = {
                     uriHandler.openUri("https://github.com/adarsh01-cyber")
                 }
+            )
+
+            SettingsEntry(
+                title = "Jitpaul Baishya",
+                text = "UX Journey & Designer",
+                onClick = null
             )
 
         }

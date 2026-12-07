@@ -252,7 +252,9 @@ private fun settingsIcon(title: String): Int? = when (title) {
     "Devices & background playback" -> R.drawable.radio
     "About & support" -> R.drawable.information
     "Check for updates" -> R.drawable.download
-    "Aaryan", "Adarsh" -> R.drawable.person
+    "Aaryan" -> R.drawable.person
+    "Adarsh", "Adarsh Singh" -> R.drawable.person
+    "Jitpaul Baishya" -> R.drawable.color_palette
     else -> null
 }
 
@@ -272,7 +274,7 @@ fun SettingsEntry(
     title: String,
     text: String,
     modifier: Modifier = Modifier,
-    onClick: () -> Unit,
+    onClick: (() -> Unit)?,
     isEnabled: Boolean = true,
     checked: Boolean? = null,
     trailingContent: (@Composable () -> Unit)? = null
@@ -281,8 +283,11 @@ fun SettingsEntry(
     val grouped = LocalSettingsGrouped.current
     val outer = if (grouped) Modifier else Modifier.padding(horizontal = 16.dp, vertical = 3.dp)
         .clip(RoundedCornerShape(16.dp))
-    val interaction = if (checked == null) Modifier.clickable(enabled = isEnabled, onClick = onClick)
-        else Modifier.toggleable(value = checked, enabled = isEnabled, role = Role.Switch, onValueChange = { onClick() })
+    val interaction = when {
+        onClick == null -> Modifier
+        checked == null -> Modifier.clickable(enabled = isEnabled, onClick = onClick)
+        else -> Modifier.toggleable(value = checked, enabled = isEnabled, role = Role.Switch, onValueChange = { onClick() })
+    }
     Row(
         horizontalArrangement = Arrangement.spacedBy(12.dp),
         verticalAlignment = Alignment.CenterVertically,
@@ -301,7 +306,7 @@ fun SettingsEntry(
             if (text.isNotBlank()) BasicText(text, style = typography.xxs.copy(color = palette.textSecondary))
         }
         if (trailingContent != null) trailingContent()
-        else Image(painterResource(R.drawable.chevron_forward), null, Modifier.size(16.dp),
+        else if (onClick != null) Image(painterResource(R.drawable.chevron_forward), null, Modifier.size(16.dp),
             colorFilter = ColorFilter.tint(palette.textSecondary))
     }
 }
