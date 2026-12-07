@@ -46,3 +46,10 @@ internal class StudioBiquad(rate: Int, band: StudioBand) {
         return y
     }
 }
+
+/** Metadata-based attenuation only; never amplify unknown or quiet sources. */
+internal fun normalizationGain(loudnessDb: Float?): Double {
+    if (loudnessDb == null || !loudnessDb.isFinite()) return 1.0
+    val attenuationDb = (-loudnessDb.toDouble() - 5.0).coerceIn(-12.0, 0.0)
+    return 10.0.pow(attenuationDb / 20.0)
+}

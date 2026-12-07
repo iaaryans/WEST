@@ -97,6 +97,8 @@ fun Controls(
     binder?.player ?: return
 
     val selectedAudioFormat = rememberAudioFormat(binder.player, mediaId)
+    var studioOpen by rememberSaveable { mutableStateOf(false) }
+    if (studioOpen) it.vfsfitvnm.vimusic.ui.screens.settings.AudioStudioDialog { studioOpen = false }
 
     var trackLoopEnabled by rememberPreference(trackLoopEnabledKey, defaultValue = false)
 
@@ -198,12 +200,13 @@ fun Controls(
             )
         }
 
-        selectedAudioFormat?.let { format ->
-            val label = audioFormatLabel(format)
-            if (label.isNotEmpty()) BasicText(label,
-                modifier = Modifier.fillMaxWidth().padding(top = 3.dp),
-                style = typography.xxs.copy(color = colorPalette.textSecondary),
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            val label = selectedAudioFormat?.let(::audioFormatLabel).orEmpty()
+            BasicText(label, Modifier.weight(1f), style = typography.xxs.copy(color = colorPalette.textSecondary),
                 maxLines = 1, overflow = TextOverflow.Ellipsis)
+            IconButton(icon = R.drawable.equalizer, color = colorPalette.accent,
+                description = "Audio Studio", onClick = { studioOpen = true },
+                modifier = Modifier.size(40.dp).padding(9.dp))
         }
 
         Spacer(

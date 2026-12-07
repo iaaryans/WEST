@@ -5,6 +5,8 @@ import androidx.media3.common.C
 import androidx.media3.common.audio.AudioProcessor.AudioFormat
 import androidx.media3.exoplayer.audio.BaseAudioProcessor
 import java.nio.ByteBuffer
+import java.util.concurrent.atomic.AtomicInteger
+import android.os.SystemClock
 import kotlin.math.*
 
 internal const val studioEqKey = "westStudioEq"
@@ -35,6 +37,38 @@ internal fun studioDspConfig(p: SharedPreferences) = StudioDspConfig(
 /** Decoded stereo PCM only; encoded/multichannel output bypasses WEST processing. */
 internal class StudioAudioProcessor : BaseAudioProcessor() {
     @Volatile var config = StudioDspConfig()
+    @Volatile var normalization = 1.0
+    private val meterUsers = AtomicInteger(0)
+    private data class MeterFrame(val at: Long, val values: FloatArray)
+    @Volatile private var meter: MeterFrame? = null
+    fun subscribeMeter() { meterUsers.incrementAndGet() }
+    fun unsubscribeMeter() {
+        if (meterUsers.updateAndGet { (it - 1).coerceAtLeast(0) } == 0) meter = null
+    }
+    fun meterSnapshot(): FloatArray? = meter?.takeIf { SystemClock.elapsedRealtime() - it.at < 650L }?.values
+
+    private fun sampleMeter(input: ByteBuffer) {
+        if (meterUsers.get() == 0) return
+        val now = SystemClock.elapsedRealtime()
+        if (now - (meter?.at ?: 0L) < 45L) return
+        val frames = input.remaining() / 4
+        if (frames < 25) return
+        val start = input.position()
+        val envelope = FloatArray(25) { bin ->
+            val from = bin * frames / 25
+            val until = (bin + 1) * frames / 25
+            var peak = 0
+            var frame = from
+            val step = ((until - from) / 16).coerceAtLeast(1)
+            while (frame < until) {
+                val pos = start + frame * 4
+                peak = maxOf(peak, abs(input.getShort(pos).toInt()), abs(input.getShort(pos + 2).toInt()))
+                frame += step
+            }
+            peak / 32768f
+        }
+        meter = MeterFrame(now, envelope)
+    }
     private var applied: StudioDspConfig? = null
     private var left = emptyList<StudioBiquad>()
     private var right = emptyList<StudioBiquad>()
@@ -46,13 +80,15 @@ internal class StudioAudioProcessor : BaseAudioProcessor() {
             inputAudioFormat else AudioFormat.NOT_SET
 
     override fun onFlush() {
-        applied = null; left = emptyList(); right = emptyList(); lLow = 0.0; rLow = 0.0
+        applied = null; left = emptyList(); right = emptyList(); lLow = 0.0; rLow = 0.0; meter = null
     }
 
     override fun queueInput(inputBuffer: ByteBuffer) {
         val current = config
+        val normal = normalization
+        sampleMeter(inputBuffer)
         val output = replaceOutputBuffer(inputBuffer.remaining())
-        if (current.flat) {
+        if (current.flat && normal == 1.0) {
             if (applied != current) onFlush()
             applied = current
             output.put(inputBuffer); output.flip()
@@ -65,7 +101,7 @@ internal class StudioAudioProcessor : BaseAudioProcessor() {
             lLow = 0.0; rLow = 0.0
             applied = current
         }
-        val gain = current.gain
+        val gain = current.gain * normal
         val lGain = gain * (1.0 - maxOf(0,current.balance)/100.0)
         val rGain = gain * (1.0 - maxOf(0,-current.balance)/100.0)
         val mix = current.crossfeed / 100.0

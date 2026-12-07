@@ -1,6 +1,18 @@
 package it.vfsfitvnm.vimusic.ui.screens.settings
 
 import android.content.Intent
+import android.media.audiofx.AudioEffect
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
+import androidx.compose.ui.platform.LocalLifecycleOwner
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import it.vfsfitvnm.vimusic.utils.volumeNormalizationKey
 import android.provider.Settings
 import androidx.compose.foundation.Canvas
 import androidx.compose.animation.core.Animatable
@@ -61,7 +73,8 @@ internal fun ImmersiveAudioSettings(onEqualizer: () -> Unit) {
 
     // Refresh only while this settings section is composed. No service, network,
     // audio processing or permanent monitoring is added.
-    LaunchedEffect(context) {
+    LaunchedEffect(context, expanded) {
+        if (!expanded) return@LaunchedEffect
         val decoder = withContext(Dispatchers.IO) { hasJocDecoder() }
         while (true) {
             capabilities = withContext(Dispatchers.IO) { audioDeviceCapabilities(context, decoder) }
@@ -95,6 +108,7 @@ internal fun ImmersiveAudioSettings(onEqualizer: () -> Unit) {
                 }
             }
         }
+        StudioNormalizationControl()
         SettingsEntry("Advanced settings", "", onClick = { expanded = !expanded },
             trailingContent = { BasicText(if (expanded) "−" else "+", style = type.s.copy(color = palette.textSecondary)) })
         if (expanded) {
@@ -128,12 +142,21 @@ private fun CapabilityDot(supported: Boolean?, description: String) {
         } })
 }
 
-/** Ambient motion, not a fabricated audio measurement. Respects reduced motion. */
+/** Decoded PCM envelope when available; otherwise ambient motion. */
 @Composable
 private fun SonicAura(mode: ImmersiveAudioMode) {
     val palette = LocalAppearance.current.colorPalette
     val reduce = LocalReducedMotion.current
-    val player = LocalPlayerServiceBinder.current?.player
+    val binder = LocalPlayerServiceBinder.current
+    val player = binder?.player
+    val lifecycle = LocalLifecycleOwner.current.lifecycle
+    var foreground by remember(lifecycle) { mutableStateOf(lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)) }
+    DisposableEffect(lifecycle) {
+        val observer = LifecycleEventObserver { _, _ -> foreground = lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED) }
+        lifecycle.addObserver(observer)
+        onDispose { lifecycle.removeObserver(observer) }
+    }
+    var envelope by remember { mutableStateOf<FloatArray?>(null) }
     var playing by remember(player) { mutableStateOf(player?.isPlaying == true) }
     DisposableEffect(player) {
         val listener = object : Player.Listener {
@@ -142,9 +165,20 @@ private fun SonicAura(mode: ImmersiveAudioMode) {
         player?.addListener(listener)
         onDispose { player?.removeListener(listener) }
     }
+    LaunchedEffect(binder, foreground, playing, reduce) {
+        envelope = null
+        if (binder == null || !foreground || !playing || reduce) return@LaunchedEffect
+        binder.subscribeStudioMeter()
+        try {
+            while (true) {
+                envelope = binder.studioMeterSnapshot()
+                delay(55L)
+            }
+        } finally { binder.unsubscribeStudioMeter(); envelope = null }
+    }
     val phase = remember { Animatable(0f) }
-    LaunchedEffect(reduce, playing) {
-        if (reduce) {
+    LaunchedEffect(reduce, playing, foreground) {
+        if (reduce || !foreground) {
             phase.snapTo(0f)
         } else {
             while (true) {
@@ -169,11 +203,49 @@ private fun SonicAura(mode: ImmersiveAudioMode) {
             }
         }
         repeat(25) { i ->
-            val amplitude = .22f + .78f * abs(sin(i * .61f + t) * sin(i * .23f - t))
+            val amplitude = envelope?.getOrNull(i)?.let { .08f + .92f * it } ?: (.22f + .78f * abs(sin(i * .61f + t) * sin(i * .23f - t)))
             val h = radius * .52f * amplitude * if (playing) 1f else .55f
             val x = c.x + (i-12) * radius / 17f
             drawLine(palette.accent.copy(alpha = .92f), Offset(x,c.y-h/2), Offset(x,c.y+h/2),
                 strokeWidth = 2.4.dp.toPx(), cap = androidx.compose.ui.graphics.StrokeCap.Round)
+        }
+    }
+}
+
+@Composable
+private fun StudioNormalizationControl() {
+    var normalized by rememberPreference(volumeNormalizationKey, false)
+    SwitchSettingEntry("Loudness normalization", "Reduce loud tracks using available metadata", normalized,
+        onCheckedChange = { normalized = it })
+}
+
+@OptIn(androidx.compose.ui.ExperimentalComposeUiApi::class)
+@Composable
+internal fun AudioStudioDialog(onDismiss: () -> Unit) {
+    val context = LocalContext.current
+    val binder = LocalPlayerServiceBinder.current
+    val (palette, type) = LocalAppearance.current
+    val launcher = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) { }
+    Dialog(onDismissRequest = onDismiss, properties = DialogProperties(usePlatformDefaultWidth = false)) {
+        Box(Modifier.fillMaxSize().clickable(onClick = onDismiss), contentAlignment = Alignment.BottomCenter) {
+            Column(Modifier.fillMaxWidth().fillMaxHeight(.88f)
+                .clip(RoundedCornerShape(topStart = 26.dp, topEnd = 26.dp))
+                .background(palette.background0).clickable(onClick = {})
+                .verticalScroll(rememberScrollState()).padding(bottom = 20.dp)) {
+                Row(Modifier.fillMaxWidth().padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
+                    BasicText("Audio Studio", Modifier.weight(1f), style = type.l.semiBold.copy(color = palette.text))
+                    BasicText("Close", Modifier.clickable(onClick = onDismiss).padding(12.dp),
+                        style = type.xs.semiBold.copy(color = palette.accent))
+                }
+                ImmersiveAudioSettings(onEqualizer = {
+                    val intent = Intent(AudioEffect.ACTION_DISPLAY_AUDIO_EFFECT_CONTROL_PANEL).apply {
+                        binder?.player?.audioSessionId?.let { putExtra(AudioEffect.EXTRA_AUDIO_SESSION, it) }
+                        putExtra(AudioEffect.EXTRA_PACKAGE_NAME, context.packageName)
+                        putExtra(AudioEffect.EXTRA_CONTENT_TYPE, AudioEffect.CONTENT_TYPE_MUSIC)
+                    }
+                    runCatching { launcher.launch(intent) }.onFailure { context.toast("System equalizer unavailable") }
+                })
+            }
         }
     }
 }

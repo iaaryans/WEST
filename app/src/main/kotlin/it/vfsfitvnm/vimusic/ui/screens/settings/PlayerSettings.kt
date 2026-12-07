@@ -45,7 +45,6 @@ fun PlayerSettings() {
         false
     )
     var skipSilence by rememberPreference(skipSilenceKey, false)
-    var volumeNormalization by rememberPreference(volumeNormalizationKey, false)
 
     val activityResultLauncher =
         rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) { }
@@ -111,14 +110,7 @@ fun PlayerSettings() {
                 }
             )
 
-            SwitchSettingEntry(
-                title = "Loudness normalization",
-                text = "Adjust the volume to a fixed level",
-                isChecked = volumeNormalization,
-                onCheckedChange = {
-                    volumeNormalization = it
-                }
-            )
+
 
 
         }
