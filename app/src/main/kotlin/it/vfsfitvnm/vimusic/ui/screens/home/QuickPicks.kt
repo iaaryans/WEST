@@ -395,15 +395,6 @@ fun QuickPicks(
                 }
             }
 
-            item(key = "shortcuts-title", contentType = "shelf-title") { HomeShelfTitle("Shortcuts") }
-                item(key = "shortcuts", contentType = "shortcuts") {
-                HomeHorizontalRow(contentPadding = PaddingValues(horizontal = 8.dp)) {
-                    item { ActionLabel("Find music", onFind) }
-                    if (hasLibrary != false) item { ActionLabel("Build a timed mix", onMix) }
-                    item { ActionLabel("Import from Spotify", onImport) }
-                    item { ActionLabel("Offline music", onOffline) }
-                }
-            }
         }
         }
     }
