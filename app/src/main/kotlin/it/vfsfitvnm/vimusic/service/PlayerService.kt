@@ -40,6 +40,10 @@ import androidx.core.text.isDigitsOnly
 import androidx.media3.common.AudioAttributes
 import androidx.media3.exoplayer.audio.AudioCapabilities
 import it.vfsfitvnm.vimusic.audio.ImmersiveAudioMode
+import it.vfsfitvnm.vimusic.audio.StudioAudioProcessor
+import it.vfsfitvnm.vimusic.audio.StudioDspConfig
+import it.vfsfitvnm.vimusic.audio.studioDspConfig
+import it.vfsfitvnm.vimusic.audio.studioDspKeys
 import it.vfsfitvnm.vimusic.audio.westAudioAttributes
 import it.vfsfitvnm.vimusic.utils.immersiveAudioModeKey
 import androidx.media3.common.C
@@ -190,6 +194,11 @@ class PlayerService : InvincibleService(), Player.Listener, PlaybackStatsListene
     private var audioDeviceCallback: AudioDeviceCallback? = null
 
     private var loudnessEnhancer: LoudnessEnhancer? = null
+    private val studioProcessor = StudioAudioProcessor()
+
+    private fun refreshStudioDsp(inParty: Boolean = it.vfsfitvnm.vimusic.together.WestTogether.active) {
+        studioProcessor.config = if (inParty || preferences.getEnum(immersiveAudioModeKey, ImmersiveAudioMode.Automatic) == ImmersiveAudioMode.Original) StudioDspConfig() else studioDspConfig(preferences)
+    }
 
     private val binder = Binder()
 
@@ -263,6 +272,7 @@ class PlayerService : InvincibleService(), Player.Listener, PlaybackStatsListene
         }
         cache = SimpleCache(directory, cacheEvictor, StandaloneDatabaseProvider(this))
 
+        refreshStudioDsp()
         player = ExoPlayer.Builder(this, createRendersFactory(), createMediaSourceFactory())
             .setHandleAudioBecomingNoisy(true)
             .setWakeMode(C.WAKE_MODE_LOCAL)
@@ -319,6 +329,7 @@ class PlayerService : InvincibleService(), Player.Listener, PlaybackStatsListene
                 .map { it.code.isNotBlank() }.distinctUntilChanged().collectLatest { inParty ->
                 if (destroyed) return@collectLatest
                 updatePartyWakeLock(inParty)
+                refreshStudioDsp(inParty)
                 player.skipSilenceEnabled = !inParty && preferences.getBoolean(skipSilenceKey, false)
                 if (inParty) {
                     val notice = notification()
@@ -840,6 +851,7 @@ class PlayerService : InvincibleService(), Player.Listener, PlaybackStatsListene
     }
 
     override fun onSharedPreferenceChanged(sharedPreferences: SharedPreferences, key: String?) {
+        if (key in studioDspKeys) { refreshStudioDsp(); return }
         when (key) {
             persistentQueueKey -> {
                 isPersistentQueueEnabled = sharedPreferences.getBoolean(key, true)
@@ -849,6 +861,7 @@ class PlayerService : InvincibleService(), Player.Listener, PlaybackStatsListene
 
             immersiveAudioModeKey -> if (::player.isInitialized) {
                 player.setAudioAttributes(westAudioAttributes(sharedPreferences.getEnum(immersiveAudioModeKey, ImmersiveAudioMode.Automatic)), true)
+                refreshStudioDsp()
             }
 
             volumeNormalizationKey -> maybeNormalizeVolume()
@@ -1121,7 +1134,7 @@ class PlayerService : InvincibleService(), Player.Listener, PlaybackStatsListene
             .setOffloadMode(DefaultAudioSink.OFFLOAD_MODE_DISABLED)
             .setAudioProcessorChain(
                 DefaultAudioProcessorChain(
-                    emptyArray(),
+                    arrayOf(studioProcessor),
                     SilenceSkippingAudioProcessor(2_000_000L, 20_000L, 256),
                     SonicAudioProcessor()
                 )

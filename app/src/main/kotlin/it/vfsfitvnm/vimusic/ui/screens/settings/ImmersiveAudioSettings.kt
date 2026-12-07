@@ -78,8 +78,8 @@ internal fun ImmersiveAudioSettings(onEqualizer: () -> Unit) {
             BasicText("WEST Sound Engine", style = type.xxs.copy(color = palette.textSecondary))
             Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(24.dp)).background(palette.background2).padding(3.dp),
                 horizontalArrangement = Arrangement.spacedBy(3.dp)) {
-                ImmersiveAudioMode.values().sortedBy { if (it == ImmersiveAudioMode.Automatic) 0 else if (it == ImmersiveAudioMode.Original) 1 else 2 }.forEach { choice ->
-                    val active = choice == mode
+                listOf(ImmersiveAudioMode.Automatic, ImmersiveAudioMode.Original).forEach { choice ->
+                    val active = choice == mode || (choice == ImmersiveAudioMode.Automatic && mode == ImmersiveAudioMode.Spatial)
                     val label = when (choice) {
                         ImmersiveAudioMode.Automatic -> "Automatic"
                         ImmersiveAudioMode.Original -> "Original"
@@ -98,7 +98,8 @@ internal fun ImmersiveAudioSettings(onEqualizer: () -> Unit) {
         SettingsEntry("Advanced settings", "", onClick = { expanded = !expanded },
             trailingContent = { BasicText(if (expanded) "−" else "+", style = type.s.copy(color = palette.textSecondary)) })
         if (expanded) {
-        SettingsDescription("Spatial audio is controlled by Android and the audio device. Original Stereo disables app-requested spatialization; it does not downmix multichannel tracks.")
+        StudioDspSettings(mode != ImmersiveAudioMode.Original)
+        SettingsDescription("Spatial audio is controlled by Android and the audio device. Original bypasses WEST DSP and disables app-requested spatialization; it does not downmix multichannel tracks.")
         SettingsDescription("DEVICE CAPABILITIES")
         // Only advertise a named effect when reported by the framework.
         if (capabilities?.reportedDolbyAtmosEffect == true) {
