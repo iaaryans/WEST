@@ -393,38 +393,40 @@ private data class WrapSlide(val title: String, val value: String, val detail: S
     val accent: Color, val backdrop: Color, val id: String? = null, val artwork: String? = null,
     val artist: Boolean = false, val song: Boolean = false)
 
+private fun buildWrappedStorySlides(summary: WrappedSummary): List<WrapSlide> {
+    val slides = mutableListOf<WrapSlide>()
+    slides.add(WrapSlide("Time well spent", formatListeningDuration(summary.totalListeningMs),
+        "Your listening time this year.", WrapLime, Color(0xFF38265B)))
+    slides.add(WrapSlide("On repeat", formatPlural(summary.totalPlays, "play"),
+        formatPlural(summary.uniqueSongs, "unique song") + " · " + formatPlural(summary.uniqueArtists, "artist"),
+        WrapPink, Color(0xFF622C50)))
+    summary.topSongs.firstOrNull()?.let {
+        slides.add(WrapSlide("Your top song", it.title ?: it.songId, it.artistsText.orEmpty() + " · " +
+            formatPlural(it.playCount, "play"), WrapBlue, Color(0xFF25375C), it.songId, it.thumbnailUrl, song = true))
+    }
+    summary.topArtists.firstOrNull()?.let {
+        slides.add(WrapSlide("Your top artist", it.name ?: it.artistId, formatPlural(it.playCount, "play"),
+            WrapPeach, Color(0xFF583529), it.artistId, it.thumbnailUrl, artist = true))
+    }
+    summary.topAlbums.firstOrNull()?.let {
+        slides.add(WrapSlide("Your top album", it.title ?: it.albumId, formatPlural(it.playCount, "play"),
+            WrapPink, Color(0xFF4E295B), it.albumId, it.thumbnailUrl))
+    }
+    summary.mostActiveMonth?.let {
+        slides.add(WrapSlide("Your peak month", Month.of(it).getDisplayName(TextStyle.FULL, Locale.ENGLISH),
+            formatListeningDuration(summary.mostActiveMonthMs) + " listened", WrapLime, Color(0xFF254A40)))
+    }
+    slides.add(WrapSlide(if (summary.year == LocalDate.now().year) "The story continues" else "That's a wrap",
+        summary.year.toString(), "Every play. Every memory.", WrapBlue, Color(0xFF30275D)))
+    return slides
+}
+
 @OptIn(androidx.compose.ui.ExperimentalComposeUiApi::class)
 @Composable
 private fun WrappedStory(summary: WrappedSummary, close: () -> Unit) {
     val type = LocalAppearance.current.typography
     val reduced = LocalReducedMotion.current
-    val slides = remember(summary) {
-        buildList {
-            add(WrapSlide("Time well spent", formatListeningDuration(summary.totalListeningMs),
-                "Your listening time this year.", WrapLime, Color(0xFF38265B)))
-            add(WrapSlide("On repeat", formatPlural(summary.totalPlays, "play"),
-                formatPlural(summary.uniqueSongs, "unique song") + " · " + formatPlural(summary.uniqueArtists, "artist"),
-                WrapPink, Color(0xFF622C50)))
-            summary.topSongs.firstOrNull()?.let {
-                add(WrapSlide("Your top song", it.title ?: it.songId, it.artistsText.orEmpty() + " · " +
-                    formatPlural(it.playCount, "play"), WrapBlue, Color(0xFF25375C), it.songId, it.thumbnailUrl, song = true))
-            }
-            summary.topArtists.firstOrNull()?.let {
-                add(WrapSlide("Your top artist", it.name ?: it.artistId, formatPlural(it.playCount, "play"),
-                    WrapPeach, Color(0xFF583529), it.artistId, it.thumbnailUrl, artist = true))
-            }
-            summary.topAlbums.firstOrNull()?.let {
-                add(WrapSlide("Your top album", it.title ?: it.albumId, formatPlural(it.playCount, "play"),
-                    WrapPink, Color(0xFF4E295B), it.albumId, it.thumbnailUrl))
-            }
-            summary.mostActiveMonth?.let {
-                add(WrapSlide("Your peak month", Month.of(it).getDisplayName(TextStyle.FULL, Locale.ENGLISH),
-                    formatListeningDuration(summary.mostActiveMonthMs) + " listened", WrapLime, Color(0xFF254A40)))
-            }
-            add(WrapSlide(if (summary.year == LocalDate.now().year) "The story continues" else "That's a wrap",
-                summary.year.toString(), "Every play. Every memory.", WrapBlue, Color(0xFF30275D)))
-        }
-    }
+    val slides: List<WrapSlide> = remember(summary) { buildWrappedStorySlides(summary) }
     var index by rememberSaveable(summary.year) { mutableStateOf(0) }
     val page = index.coerceIn(slides.indices)
     val slide = slides[page]
