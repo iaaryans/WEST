@@ -87,6 +87,19 @@ fun PlayerSettings() {
 
         }
 
+        ImmersiveAudioSettings(onEqualizer = {
+            val intent = Intent(AudioEffect.ACTION_DISPLAY_AUDIO_EFFECT_CONTROL_PANEL).apply {
+                binder?.player?.audioSessionId?.let { putExtra(AudioEffect.EXTRA_AUDIO_SESSION, it) }
+                putExtra(AudioEffect.EXTRA_PACKAGE_NAME, context.packageName)
+                putExtra(AudioEffect.EXTRA_CONTENT_TYPE, AudioEffect.CONTENT_TYPE_MUSIC)
+            }
+            try {
+                activityResultLauncher.launch(intent)
+            } catch (e: ActivityNotFoundException) {
+                context.toast("Couldn't find an application to equalize audio")
+            }
+        })
+
         SettingsGroup("Audio") {
 
             SwitchSettingEntry(
@@ -107,23 +120,7 @@ fun PlayerSettings() {
                 }
             )
 
-            SettingsEntry(
-                title = "Equalizer",
-                text = "Interact with the system equalizer",
-                onClick = {
-                    val intent = Intent(AudioEffect.ACTION_DISPLAY_AUDIO_EFFECT_CONTROL_PANEL).apply {
-                        putExtra(AudioEffect.EXTRA_AUDIO_SESSION, binder?.player?.audioSessionId)
-                        putExtra(AudioEffect.EXTRA_PACKAGE_NAME, context.packageName)
-                        putExtra(AudioEffect.EXTRA_CONTENT_TYPE, AudioEffect.CONTENT_TYPE_MUSIC)
-                    }
 
-                    try {
-                        activityResultLauncher.launch(intent)
-                    } catch (e: ActivityNotFoundException) {
-                        context.toast("Couldn't find an application to equalize audio")
-                    }
-                }
-            )
         }
     }
 }

@@ -39,6 +39,8 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicText
 import androidx.compose.runtime.Composable
+import it.vfsfitvnm.vimusic.audio.rememberAudioFormat
+import it.vfsfitvnm.vimusic.audio.audioFormatLabel
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -93,6 +95,8 @@ fun Controls(
 
     val binder = LocalPlayerServiceBinder.current
     binder?.player ?: return
+
+    val selectedAudioFormat = rememberAudioFormat(binder.player, mediaId)
 
     var trackLoopEnabled by rememberPreference(trackLoopEnabledKey, defaultValue = false)
 
@@ -192,6 +196,14 @@ fun Controls(
                     .padding(10.dp)
                     .graphicsLayer { scaleX = favoritePulse.value; scaleY = favoritePulse.value }
             )
+        }
+
+        selectedAudioFormat?.let { format ->
+            val label = audioFormatLabel(format)
+            if (label.isNotEmpty()) BasicText(label,
+                modifier = Modifier.fillMaxWidth().padding(top = 3.dp),
+                style = typography.xxs.copy(color = colorPalette.textSecondary),
+                maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
 
         Spacer(

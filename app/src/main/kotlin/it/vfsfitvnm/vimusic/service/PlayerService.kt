@@ -38,6 +38,10 @@ import androidx.core.content.getSystemService
 import androidx.core.net.toUri
 import androidx.core.text.isDigitsOnly
 import androidx.media3.common.AudioAttributes
+import androidx.media3.exoplayer.audio.AudioCapabilities
+import it.vfsfitvnm.vimusic.audio.ImmersiveAudioMode
+import it.vfsfitvnm.vimusic.audio.westAudioAttributes
+import it.vfsfitvnm.vimusic.utils.immersiveAudioModeKey
 import androidx.media3.common.C
 import androidx.media3.common.MediaItem
 import androidx.media3.common.PlaybackException
@@ -263,10 +267,7 @@ class PlayerService : InvincibleService(), Player.Listener, PlaybackStatsListene
             .setHandleAudioBecomingNoisy(true)
             .setWakeMode(C.WAKE_MODE_LOCAL)
             .setAudioAttributes(
-                AudioAttributes.Builder()
-                    .setUsage(C.USAGE_MEDIA)
-                    .setContentType(C.AUDIO_CONTENT_TYPE_MUSIC)
-                    .build(),
+                westAudioAttributes(preferences.getEnum(immersiveAudioModeKey, ImmersiveAudioMode.Automatic)),
                 true
             )
             .setUsePlatformDiagnostics(false)
@@ -846,6 +847,10 @@ class PlayerService : InvincibleService(), Player.Listener, PlaybackStatsListene
                 else it.vfsfitvnm.vimusic.transaction { Database.clearQueue() }
             }
 
+            immersiveAudioModeKey -> if (::player.isInitialized) {
+                player.setAudioAttributes(westAudioAttributes(sharedPreferences.getEnum(immersiveAudioModeKey, ImmersiveAudioMode.Automatic)), true)
+            }
+
             volumeNormalizationKey -> maybeNormalizeVolume()
 
             resumePlaybackWhenDeviceConnectedKey -> maybeResumePlaybackWhenDeviceConnected()
@@ -1110,6 +1115,7 @@ class PlayerService : InvincibleService(), Player.Listener, PlaybackStatsListene
 
     private fun createRendersFactory(): RenderersFactory {
         val audioSink = DefaultAudioSink.Builder()
+            .setAudioCapabilities(AudioCapabilities.getCapabilities(this))
             .setEnableFloatOutput(false)
             .setEnableAudioTrackPlaybackParams(false)
             .setOffloadMode(DefaultAudioSink.OFFLOAD_MODE_DISABLED)
