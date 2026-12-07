@@ -5,6 +5,15 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class ImmersiveAudioTest {
+    @Test fun onlyExplicitAtmosEffectEnablesBrandedShortcut() {
+        assertTrue(isReportedDolbyAtmosEffect("Dolby Atmos", "Dolby Laboratories"))
+        assertTrue(isReportedDolbyAtmosEffect("Atmos", "Dolby"))
+        assertFalse(isReportedDolbyAtmosEffect("Dolby Audio", "Dolby Laboratories"))
+        assertFalse(isReportedDolbyAtmosEffect("E-AC-3 JOC", null))
+        assertFalse(isReportedDolbyAtmosEffect("Spatial Audio", "Android"))
+        assertFalse(isReportedDolbyAtmosEffect(null, null))
+    }
+
     @Test fun originalDisablesSpatialization() {
         assertFalse(ImmersiveAudioMode.Original.allowsSpatialization)
         assertTrue(ImmersiveAudioMode.Automatic.allowsSpatialization)

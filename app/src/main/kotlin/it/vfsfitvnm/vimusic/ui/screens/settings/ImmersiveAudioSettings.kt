@@ -30,6 +30,7 @@ import it.vfsfitvnm.vimusic.ui.styling.LocalAppearance
 import it.vfsfitvnm.vimusic.utils.immersiveAudioModeKey
 import it.vfsfitvnm.vimusic.utils.rememberPreference
 import it.vfsfitvnm.vimusic.utils.semiBold
+import it.vfsfitvnm.vimusic.utils.toast
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
@@ -40,6 +41,10 @@ internal fun ImmersiveAudioSettings(onEqualizer: () -> Unit) {
     val (palette, type) = LocalAppearance.current
     var mode by rememberPreference(immersiveAudioModeKey, ImmersiveAudioMode.Automatic)
     var capabilities by remember { mutableStateOf<AudioDeviceCapabilities?>(null) }
+    val openSoundSettings: () -> Unit = {
+        val opened = runCatching { context.startActivity(Intent(Settings.ACTION_SOUND_SETTINGS)) }.isSuccess
+        if (!opened) context.toast("Open Sound settings on your device")
+    }
 
     // Refresh only while this settings section is composed. No service, network,
     // audio processing or permanent monitoring is added.
@@ -96,18 +101,20 @@ internal fun ImmersiveAudioSettings(onEqualizer: () -> Unit) {
             }
         }
         SettingsDescription("Spatial audio is controlled by Android and the audio device. Original Stereo disables app-requested spatialization; it does not downmix multichannel tracks.")
-        SettingsEntry(title = "System sound settings", text = "Manage spatial audio on your phone",
-            onClick = { runCatching { context.startActivity(Intent(Settings.ACTION_SOUND_SETTINGS)) } })
         SettingsDescription("DEVICE CAPABILITIES")
-        SettingsEntry(title = "Dolby Atmos Compatibility", text = "", onClick = null,
-            trailingContent = {
-                CapabilityDot(capabilities?.let { it.jocDecoder || it.directJoc },
-                    "E-AC-3 JOC decoder or direct audio support")
-            })
+        // Only advertise a named effect when reported by the framework.
+        if (capabilities?.reportedDolbyAtmosEffect == true) {
+            SettingsEntry(title = "Dolby Atmos", text = "", onClick = openSoundSettings)
+        }
+        SettingsEntry(title = "System sound settings", text = "Manage device audio effects",
+            onClick = openSoundSettings)
+        if (capabilities?.let { it.jocDecoder || it.directJoc } == true) {
+            SettingsEntry(title = "Dolby audio format compatibility", text = "", onClick = null)
+        }
         SettingsEntry(title = "Head Tracking", text = "", onClick = null,
             trailingContent = { CapabilityDot(capabilities?.headTracking, "Head tracker availability") })
         SettingsEntry(title = "Equalizer", text = "", onClick = onEqualizer)
-        SettingsDescription("Compatibility is not proof of Atmos playback. Encoded content and compatible audio output are required.")
+        SettingsDescription("Device audio effects follow your phone's settings. Some devices do not report their Dolby controls to apps; use System sound settings to manage them.")
     }
 }
 

@@ -6,6 +6,7 @@ import android.media.AudioFormat
 import android.media.AudioManager
 import android.media.AudioTrack
 import android.media.MediaCodecList
+import android.media.audiofx.AudioEffect
 import android.os.Build
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
@@ -39,15 +40,27 @@ internal data class AudioDeviceCapabilities(
     val directJoc: Boolean = false,
     val spatialAvailable: Boolean = false,
     val spatialEnabled: Boolean = false,
-    val headTracking: Boolean = false
+    val headTracking: Boolean = false,
+    val reportedDolbyAtmosEffect: Boolean = false
 )
 
 internal fun audioDeviceCapabilities(context: Context, jocDecoder: Boolean): AudioDeviceCapabilities {
+    val reportedAtmos = runCatching {
+        AudioEffect.queryEffects()?.any { isReportedDolbyAtmosEffect(it.name, it.implementor) } == true
+    }.getOrDefault(false)
     val manager = context.getSystemService(Context.AUDIO_SERVICE) as? AudioManager
-        ?: return AudioDeviceCapabilities(jocDecoder = jocDecoder)
+        ?: return AudioDeviceCapabilities(jocDecoder = jocDecoder, reportedDolbyAtmosEffect = reportedAtmos)
     val direct = if (Build.VERSION.SDK_INT >= 29) runCatching { directJocSupported() }.getOrDefault(false) else false
-    val base = AudioDeviceCapabilities(jocDecoder = jocDecoder, directJoc = direct)
+    val base = AudioDeviceCapabilities(jocDecoder = jocDecoder, directJoc = direct,
+        reportedDolbyAtmosEffect = reportedAtmos)
     return if (Build.VERSION.SDK_INT >= 33) runCatching { spatialCapabilities(manager, base) }.getOrDefault(base) else base
+}
+
+// A decoder alone does not prove a device provides Dolby Atmos processing.
+internal fun isReportedDolbyAtmosEffect(name: String?, implementor: String?): Boolean {
+    val description = listOfNotNull(name, implementor).joinToString(" ")
+    return description.contains("dolby", ignoreCase = true) &&
+        description.contains("atmos", ignoreCase = true)
 }
 
 internal fun hasJocDecoder(): Boolean = runCatching {
