@@ -393,6 +393,7 @@ private data class WrapSlide(val title: String, val value: String, val detail: S
     val accent: Color, val backdrop: Color, val id: String? = null, val artwork: String? = null,
     val artist: Boolean = false, val song: Boolean = false)
 
+@OptIn(androidx.compose.ui.ExperimentalComposeUiApi::class)
 @Composable
 private fun WrappedStory(summary: WrappedSummary, close: () -> Unit) {
     val type = LocalAppearance.current.typography
