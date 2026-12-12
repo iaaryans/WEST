@@ -137,7 +137,7 @@ private class WinterView(val host: MainActivity) : View(host) {
                     progress>.35f && abs(x-mx)<17 && abs(y-my)<18 -> 3
                     day==6 && abs(x-26)<17 && abs(y-h*.32f)<19 -> 5
                     day in 12..13 && x<12 && y in h*.2f..h*.7f -> 6
-                    else -> edges.indices.firstOrNull { y<=edges[it] && y>=edges[it]-10 && banks[it][bin(x)]>.12f } ?: -1
+                    else -> edges.indices.firstOrNull { onSnow(it,x,y) } ?: -1
                 }
                 return hit>=0
             }
@@ -148,7 +148,7 @@ private class WinterView(val host: MainActivity) : View(host) {
                 when(hit) {
                     in 0..2 -> {
                         val bank=banks[hit]
-                        for(i in bank.indices) if(abs(bin(x)-i)<=5) bank[i]*=.09f
+                        for(i in bank.indices) if(abs(bin(x)-i)<=5) bank[i]*=(abs(bin(x)-i)/5f).let { it*it }
                         if(hit==0 && progress<1f) age=min(age,20f)
                         burst(x,y,dx*1000/(duration+1),6)
                     }
@@ -193,6 +193,134 @@ private class WinterView(val host: MainActivity) : View(host) {
         drawRoundRect(x-half,y-11,x+half,y+11,11f,11f,paint)
         paint.color=gold; drawText(s,x,y+4,paint)
     }
+    // Crystal geometry is cached in local units. Small flakes keep just the six rays.
+    private val crystals = Array(2) { detail ->
+        Path().apply {
+            repeat(6) { arm ->
+                val a=arm*PI/3
+                val u=cos(a).toFloat()
+                val v=sin(a).toFloat()
+                moveTo(0f,0f); lineTo(u,v)
+                if(detail==1) {
+                    moveTo(.77f*u-.22f*v,.77f*v+.22f*u)
+                    lineTo(.49f*u,.49f*v)
+                    lineTo(.77f*u+.22f*v,.77f*v-.22f*u)
+                }
+            }
+        }
+    }
+    private val starPaint=Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        style=Paint.Style.STROKE
+        strokeCap=Paint.Cap.ROUND
+        strokeJoin=Paint.Join.ROUND
+    }
+    private val halo=Paint().apply {
+        shader=RadialGradient(0f,0f,1.85f,0x50fff3d9,Color.TRANSPARENT,Shader.TileMode.CLAMP)
+    }
+    private fun Canvas.crystal(x:Float,y:Float,r:Float,angle:Float,tint:Int,opacity:Int) {
+        if(opacity<4) return
+        save()
+        translate(x,y); rotate(angle); scale(r,r)
+        val detailed=r>=3.65f
+        if(detailed && dark) {
+            halo.alpha=opacity
+            drawCircle(0f,0f,1.85f,halo)
+        }
+        starPaint.color=tint
+        starPaint.alpha=opacity
+        starPaint.strokeWidth=if(detailed) .79f/r else .67f/r
+        drawPath(crystals[if(detailed) 1 else 0],starPaint)
+        restore()
+    }
+
+    private val contour=Path()
+    private val ridge=Path()
+    private val baseLine=FloatArray(96)
+    private val relief=Array(3) { FloatArray(96) }
+    private val snowPaint=Paint(Paint.ANTI_ALIAS_FLAG)
+    private val ice=LinearGradient(0f,-10f,0f,2f,
+        intArrayOf(0xfffffaff.toInt(),0xfff3f5ff.toInt(),0xffbec9df.toInt(),0x88778299.toInt()),
+        floatArrayOf(0f,.48f,.82f,1f),Shader.TileMode.CLAMP)
+    private val rim=Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        style=Paint.Style.STROKE
+        strokeCap=Paint.Cap.ROUND
+        strokeWidth=.68f
+    }
+    private fun hill(x:Float,center:Float,r:Float):Float {
+        val t=((x-center)/r).coerceIn(-1f,1f)
+        return (1-t*t)*(1-t*t)
+    }
+    // Drifts have separate wind profiles. The middle of each glass edge stays exposed.
+    private val shape=Array(3) { layer -> FloatArray(96) { i ->
+        val t=(i+.5f)/96
+        val peak=when(layer) {
+            0 -> 8*hill(t,.075f,.13f)+5*hill(t,.19f,.085f)+3*hill(t,.38f,.065f)+
+                4*hill(t,.55f,.083f)+7*hill(t,.73f,.12f)+10*hill(t,.94f,.14f)
+            1 -> 5*hill(t,.105f,.086f)+2*hill(t,.29f,.054f)+
+                1.65f*hill(t,.61f,.045f)+6*hill(t,.875f,.11f)
+            else -> 9*hill(t,.115f,.13f)+4*hill(t,.245f,.095f)+
+                2*hill(t,.44f,.062f)+1.8f*hill(t,.705f,.042f)+10*hill(t,.902f,.155f)
+        }
+        peak*(1+.12f*sin(i*.89f+layer)+.078f*sin(i*2.22f-layer))
+    } }
+    private val offsets=Array(3) { FloatArray(96) }
+    private fun Canvas.drift(j:Int,growth:Float,motion:Boolean) {
+        val b=banks[j]
+        val heights=relief[j]
+        val step=w/b.size
+        val radius=if(j==1) 30f else 24f
+        val melt=if(day>=11) .82f else 1f
+        for(i in b.indices) {
+            val x=(i+.5f)*step
+            val margin=min(x,w-x)
+            val arc=(14+radius-margin).coerceIn(0f,radius)
+            baseLine[i]=if(j==0) 0f else radius-sqrt(max(0f,radius*radius-arc*arc))
+            offsets[j][i]=baseLine[i]
+            val taper=if(j==0) 1f else ((margin-16)/12).coerceIn(0f,1f)
+            val target=shape[j][i]*taper
+            b[i]=if(!motion) .9f else min(1f,b[i]+growth*(.005f+.0021f*target))
+            val coverage=(b[max(0,i-1)]+2*b[i]+b[min(i+1,95)])*.25f
+            heights[i]=min(11.5f,target*coverage*melt)
+        }
+        save(); translate(0f,edges[j])
+        var i=0
+        while(i<b.size) {
+            if(heights[i]<.45f) { i++; continue }
+            val begin=i
+            while(i<b.size && heights[i]>=.45f) i++
+            val end=i-1
+            contour.rewind()
+            contour.moveTo(begin*step,baseLine[begin])
+            for(k in begin..end) {
+                val nx=min(k+1,end)
+                val y=baseLine[k]-heights[k]
+                val next=if(k==end) baseLine[k] else (y+baseLine[nx]-heights[nx])*.5f
+                contour.quadTo((k+.5f)*step,y,(k+1)*step,next)
+            }
+            ridge.set(contour)
+            for(k in end downTo begin) contour.lineTo((k+.5f)*step,baseLine[k]+.6f)
+            contour.close()
+            snowPaint.shader=null
+            snowPaint.color=if(dark) 0x492b3247 else 0x60354760
+            save(); translate(0f,1.25f); drawPath(contour,snowPaint); restore()
+            snowPaint.shader=ice; snowPaint.alpha=246
+            drawPath(contour,snowPaint)
+            rim.color=if(dark) 0xdafff5e7.toInt() else 0xffe9f3ff.toInt()
+            drawPath(ridge,rim)
+            for(k in begin..end) if(heights[k]>2) {
+                val y=baseLine[k]-heights[k]*.78f
+                dot((k+.48f)*step,y,.45f,white,130)
+                dot((k+.15f)*step,y+1,.34f,white,95)
+            }
+        }
+        restore()
+    }
+    private fun onSnow(j:Int,x:Float,y:Float):Boolean {
+        val i=bin(x)
+        val base=edges[j]+offsets[j][i]
+        return edges[j]>0 && relief[j][i]>1 && y in (base-relief[j][i]-2)..(base+.7f)
+    }
+
     override fun onDraw(c: Canvas) {
         w=width/dp; h=height/dp
         if(w<1 || h<1) return
@@ -220,46 +348,47 @@ private class WinterView(val host: MainActivity) : View(host) {
         edges[1]=if(dock>0) edges[0]-dock+4 else -100f
         edges[2]=if(mini && id!=null) edges[0]-dock-60 else -100f
         mx=w*.73f; my=edges[0]-18
-        val tone=if(day>=11) gold else if(dark) white else Color.rgb(167,194,221)
-        val count=if(saving) 26 else if(dock>0) 92 else 46
+        val tone=if(dark) white else Color.rgb(109,142,176)
+        val count=if(saving) 18 else if(dock>0) 46 else 27
         for(i in 0 until count) {
             val f=flakes[i]
             val old=f.y*h
-            f.vy=min(25+f.z*55,f.vy+dt*30)
-            f.y+=dt*f.vy/h; f.x=(f.x+dt*(sin(time*.7f+i)*9+5)/w+1)%1
+            f.vy=min(14+f.z*39,f.vy+dt*22)
+            f.y+=dt*f.vy/h
+            f.x=(f.x+dt*(sin(time*.68f+i)*12+sin(time*.27f)*5)/w+1)%1
             val x=f.x*w
             val y=f.y*h
-            for(j in edges.indices) if(old<edges[j] && y>=edges[j] && x in 22f..w-22f) {
-                val b=banks[j]; val k=bin(x)
-                b[k]=min(1f,b[k]+.18f)
-                if((i+j)%3==0) f.y=0f
+            val k=bin(x)
+            var landed=false
+            for(j in 2 downTo 0) {
+                val surface=edges[j]+offsets[j][k]-relief[j][k]
+                if(old<surface && y>=surface && shape[j][k]>.5f && (j==0 || min(x,w-x)>20)) {
+                    val b=banks[j]
+                    for(n in max(0,k-2)..min(95,k+2))
+                        b[n]=min(1f,b[n]+.022f*(3-abs(n-k)))
+                    landed=true
+                    break
+                }
             }
-            if(f.y>1) { f.y=0f; f.vy=0f }
-            c.dot(x,y,.35f+f.z*1.1f,tone,(f.z*165).toInt())
-        }
-        for(j in edges.indices) {
-            if(edges[j]<0) continue
-            val b=banks[j]
-            for(i in b.indices) {
-                val x=(i+.5f)*w/b.size
-                if(j!=0 && (x<24 || x>w-24)) continue
-                b[i]=if(!motion) .7f else min(1f,b[i]+growth/55)
-                val edge=abs(x/w-.5f)*2
-                val depth=(if(j==0) 8f else 2+7*edge*edge)*b[i]*(if(day>=11) .55f else 1f)
-                if(depth<.25f) continue
-                val y=edges[j] - depth*(.65f+.17f*sin(i*.54f)+.12f*cos(i*1.43f))
-                val r=w/190+1
-                c.line(x,edges[j],x,y,r*2,Color.rgb(148,157,181))
-                c.dot(x,y,r,tone,235)
-                c.dot(x-1,y-1,1f,white,200)
+            if(landed || f.y>1) {
+                f.y=0f; f.vy=0f; f.x=random.nextFloat()
+                continue
             }
+            val z=f.z
+            val size=1.35f+5.1f*z*z
+            val fade=((y-28)/46).coerceIn(0f,1f)*((edges[0]-y)/26).coerceIn(0f,1f)
+            val opacity=(fade*(68+145*z)*(if(x in w*.16f..w*.84f) .66f else 1f)).toInt()
+            val angle=i*37f+time*(if(i%2==0) 13 else -17)*z
+            c.crystal(x,y,size,angle,if(day>=11 && i%5==0) gold else tone,opacity)
         }
+        for(j in 1..2) if(edges[j]>0) c.drift(j,growth,motion)
         progress=if(!motion) 1f else ((age-45)/65).coerceIn(0f,1f)
         if(dock>0 && progress>0 && w>=300) frosty(c)
+        c.drift(0,growth,motion)
         festive(c,clock,motion)
         for(f in spray) if(f.life>0 && motion) {
             f.x+=dt*f.vx; f.y+=dt*f.vy; f.vy+=dt*320; f.life-=dt
-            c.dot(f.x,f.y,1.5f*f.z,tone,(f.life*310).toInt())
+            c.crystal(f.x,f.y,1+2*f.z,f.life*210,tone,(f.life*310).toInt())
         }
         c.restore()
         if(hasWindowFocus() && visibility==VISIBLE) postInvalidateDelayed(if(!motion) 1000L else if(saving) 55L else 16L)

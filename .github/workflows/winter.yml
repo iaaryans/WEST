@@ -41,3 +41,19 @@ jobs:
             SHA256.txt
           retention-days: 7
       - run: bash gradlew --continue -PwestPreview :app:testDebugUnitTest :app:lintDebug
+      - name: Allow runner user to access KVM
+        run: sudo setfacl -m u:"$(whoami)":rw /dev/kvm
+      - uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 30
+          arch: x86_64
+          profile: pixel_2
+          disable-animations: false
+          emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -no-snapshot
+          script: bash .github/winter-smoke.sh
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: Winter-screen-check
+          path: winter-check
+          retention-days: 3
