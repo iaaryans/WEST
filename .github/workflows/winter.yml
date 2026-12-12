@@ -7,7 +7,7 @@ permissions:
 
 jobs:
   build-and-test:
-    runs-on: ubuntu-22.04
+    runs-on: ubuntu-24.04
     timeout-minutes: 90
     env:
       WEST_GATEWAY_URL: ${{ vars.WEST_GATEWAY_URL }}
@@ -31,6 +31,7 @@ jobs:
           bash gradlew --no-daemon -PwestPreview :app:assembleDebug
           cp "$(find app/build/outputs/apk/debug -name '*.apk' | head -1)" WEST-Winter-Wonderland-2026-TEST.apk
           "$ANDROID_HOME/build-tools/34.0.0/apksigner" verify WEST-Winter-Wonderland-2026-TEST.apk
+          stat -c %s WEST*.apk
           sha256sum WEST*.apk | tee SHA256.txt
       - uses: actions/upload-artifact@v4
         with:

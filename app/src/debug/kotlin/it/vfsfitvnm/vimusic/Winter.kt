@@ -87,7 +87,8 @@ private class WinterView(val host: MainActivity) : View(host) {
     private var cursor = 0
     private fun burst(x: Float,y: Float,v: Float=0f,count: Int=16) {
         repeat(count) {
-            val f = spray[cursor++ % spray.size]
+            val f = spray[cursor]
+            cursor=(cursor+1)%spray.size
             f.x=x; f.y=y; f.vx=v.coerceIn(-200f,200f)+random.nextFloat()*160-80
             f.vy=-30-random.nextFloat()*120; f.life=.75f
         }
@@ -148,7 +149,7 @@ private class WinterView(val host: MainActivity) : View(host) {
                     in 0..2 -> {
                         val bank=banks[hit]
                         for(i in bank.indices) if(abs(bin(x)-i)<=5) bank[i]*=.09f
-                        if(hit==0 && abs(x-mx)<32) age=min(age,20f)
+                        if(hit==0 && progress<1f) age=min(age,20f)
                         burst(x,y,dx*1000/(duration+1),6)
                     }
                     3 -> if(moved) {
