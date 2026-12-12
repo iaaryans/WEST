@@ -1,0 +1,42 @@
+name: Winter preview
+on:
+  push:
+    branches: [west-winter-wonderland-2026]
+permissions:
+  contents: read
+
+jobs:
+  build-and-test:
+    runs-on: ubuntu-22.04
+    timeout-minutes: 90
+    env:
+      WEST_GATEWAY_URL: ${{ vars.WEST_GATEWAY_URL }}
+    steps:
+      - name: Check out WEST source
+        uses: actions/checkout@v4
+
+      - name: Set up JDK 17 and Gradle cache
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+          cache: gradle
+
+      - name: Install Android SDK
+        uses: android-actions/setup-android@v4
+        with:
+          packages: platform-tools
+      - run: |
+          sdkmanager 'platforms;android-34' 'build-tools;34.0.0'
+          bash gradlew --no-daemon -PwestPreview :app:assembleDebug
+          cp "$(find app/build/outputs/apk/debug -name '*.apk' | head -1)" WEST-Winter-Wonderland-2026-TEST.apk
+          "$ANDROID_HOME/build-tools/34.0.0/apksigner" verify WEST-Winter-Wonderland-2026-TEST.apk
+          sha256sum WEST*.apk | tee SHA256.txt
+      - uses: actions/upload-artifact@v4
+        with:
+          name: WEST-Winter-TEST
+          path: |
+            WEST*.apk
+            SHA256.txt
+          retention-days: 7
+      - run: bash gradlew --continue -PwestPreview :app:testDebugUnitTest :app:lintDebug

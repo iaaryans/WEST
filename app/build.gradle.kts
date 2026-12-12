@@ -57,8 +57,8 @@ android {
     buildTypes {
         debug {
             val preview = project.hasProperty("westPreview")
-            applicationIdSuffix = if (preview) ".preview" else ".debug"
-            manifestPlaceholders["appName"] = "WEST"
+            applicationIdSuffix = if (preview) ".winter2026" else ".debug"
+            manifestPlaceholders["appName"] = if (preview) "WEST Winter" else "WEST"
         }
 
         release {
