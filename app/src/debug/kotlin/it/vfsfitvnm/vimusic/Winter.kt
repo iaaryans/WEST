@@ -40,7 +40,7 @@ private class WinterView(val host: MainActivity) : View(host) {
     var still = false
     var low = false
     private val dp = resources.displayMetrics.density
-    private val power = host.getSystemService("power") as PowerManager
+    private val power = host.getSystemService(android.content.Context.POWER_SERVICE) as PowerManager
     private val paint = Paint(Paint.ANTI_ALIAS_FLAG)
     private val random = Random(26)
     private val dates = arrayOf("Device clock","19 Dec • Snow","24 Dec • Lights","25 Dec • Christmas",
