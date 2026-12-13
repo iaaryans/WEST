@@ -31,6 +31,11 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.text.BasicText
+import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.unit.sp
+import it.vfsfitvnm.vimusic.WestSync
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -75,7 +80,7 @@ fun SettingsScreen(initialSection: Int = 0) {
                 "Search history and recommendations", "Android Auto and background service", "Version, feedback and support")
             val insets = LocalPlayerAwareWindowInsets.current
             Column(Modifier.fillMaxSize().padding(insets.asPaddingValues())) {
-                val goBack: () -> Unit = { if (tabIndex == 0) pop() else if (tabIndex >= 7) onTabChanged(3) else onTabChanged(0) }
+                val goBack: () -> Unit = { if (tabIndex == 0) pop() else if (tabIndex in 7..8) onTabChanged(3) else onTabChanged(0) }
                 androidx.activity.compose.BackHandler(enabled = tabIndex != 0, onBack = goBack)
                 CompositionLocalProvider(
                     LocalPlayerAwareWindowInsets provides WindowInsets(0, 0, 0, 0),
@@ -83,23 +88,7 @@ fun SettingsScreen(initialSection: Int = 0) {
                 ) {
                     saveableStateHolder.SaveableStateProvider(tabIndex) {
                         when (tabIndex) {
-                            0 -> Column(Modifier.verticalScroll(rememberScrollState())) {
-                                SettingsHeader("Settings")
-                                SettingsGroup("Personalization") {
-                                    SettingsEntry("WEST Together", "Listen with friends in a shared session", onClick = { showTogether = true })
-                                    SettingsEntry(sections[1], hints[1], onClick = { onTabChanged(2) })
-                                    SettingsEntry(sections[0], hints[0], onClick = { onTabChanged(1) })
-                                }
-                                SettingsGroup("App preferences") {
-                                    SettingsEntry(sections[2], hints[2], onClick = { onTabChanged(3) })
-                                    SettingsEntry(sections[3], hints[3], onClick = { onTabChanged(4) })
-                                    SettingsEntry(sections[4], hints[4], onClick = { onTabChanged(5) })
-                                }
-                                SettingsGroup("About") {
-                                    SettingsEntry(sections[5], hints[5], onClick = { onTabChanged(6) })
-                                }
-                                SettingsBrand(Modifier.padding(top = 20.dp, bottom = 24.dp), showVersion = true)
-                            }
+                            0 -> SettingsOverview(sections, hints, onTabChanged) { showTogether = true }
                             1 -> PlayerSettings()
                             2 -> AppearanceSettings()
                             3 -> Column(Modifier.verticalScroll(rememberScrollState())) {
@@ -114,11 +103,79 @@ fun SettingsScreen(initialSection: Int = 0) {
                             6 -> About()
                             7 -> CacheSettings()
                             8 -> DatabaseSettings()
+                            9 -> Column(Modifier.verticalScroll(rememberScrollState())) {
+                                SettingsHeader("Account & integrations")
+                                SettingsGroup("WEST account") { CloudAccount() }
+                            }
                         }
                     }
                 }
             }
         }
+    }
+}
+
+@Composable
+private fun SettingsOverview(sections: List<String>, hints: List<String>, navigate: (Int) -> Unit, together: () -> Unit) {
+    val (palette, type) = LocalAppearance.current
+    val back = LocalSettingsBack.current
+    val context = LocalContext.current
+    val account = if (WestSync.connected)
+        com.google.android.gms.auth.api.signin.GoogleSignIn.getLastSignedInAccount(context)
+    else null
+    var query by rememberSaveable { mutableStateOf("") }
+    fun matches(vararg text: String) = query.isBlank() || text.any { it.contains(query.trim(), ignoreCase = true) }
+    val accountsVisible = BuildConfig.APPLICATION_ID.endsWith(".winter2026") &&
+        matches("Account & integrations Google profile login sign in switch sign out", account?.email.orEmpty())
+    val togetherVisible = matches("WEST Together", "Listen with friends in a shared session")
+    val audio = matches(sections[0], hints[0], "Audio quality, current audio stream, codec, sample rate, bitrate, equalizer, volume, Dolby Atmos, playback, queue")
+    val storage = matches(sections[2], hints[2], "Downloads, cache, backup, export, restore")
+    val general = listOf(1, 3, 4, 5).filter { matches(sections[it], hints[it]) }
+
+    Column(Modifier.fillMaxSize().background(palette.background0).verticalScroll(rememberScrollState())) {
+        Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp)) {
+            Box(Modifier.padding(top = 10.dp, bottom = 16.dp).size(44.dp).clip(CircleShape)
+                .background(palette.background1).clickable(onClickLabel = "Back", onClick = back),
+                contentAlignment = Alignment.Center) {
+                Image(painterResource(R.drawable.chevron_back), "Back", Modifier.size(20.dp),
+                    colorFilter = ColorFilter.tint(palette.text))
+            }
+            BasicText("Settings", style = type.xxl.semiBold.copy(fontSize = 33.sp))
+            Spacer(Modifier.height(14.dp))
+            Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(15.dp)).background(palette.background1)
+                .padding(horizontal = 15.dp, vertical = 12.dp),
+                verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                Image(painterResource(R.drawable.search), null, Modifier.size(19.dp),
+                    colorFilter = ColorFilter.tint(palette.textSecondary))
+                BasicTextField(query, { query = it }, Modifier.weight(1f), singleLine = true,
+                    textStyle = type.s, cursorBrush = SolidColor(palette.accent),
+                    decorationBox = { input ->
+                        Box {
+                            if (query.isEmpty()) BasicText("Search settings", style = type.s.secondary)
+                            input()
+                        }
+                    })
+                if (query.isNotEmpty()) Image(painterResource(R.drawable.close), "Clear search",
+                    Modifier.size(24.dp).clickable { query = "" }, colorFilter = ColorFilter.tint(palette.text))
+            }
+            Spacer(Modifier.height(14.dp))
+        }
+        if (accountsVisible || togetherVisible) SettingsGroup("") {
+            if (accountsVisible) SettingsEntry("Account & integrations",
+                account?.email ?: "Google sign-in and WEST Cloud", onClick = { navigate(9) })
+            if (togetherVisible) SettingsEntry("WEST Together", "Listen with friends in a shared session", onClick = together)
+        }
+        if (audio) SettingsGroup("Audio & playback") {
+            SettingsEntry(sections[0], hints[0], onClick = { navigate(1) })
+        }
+        if (storage || general.isNotEmpty()) SettingsGroup("Preferences") {
+            if (storage) SettingsEntry(sections[2], hints[2], onClick = { navigate(3) })
+            general.forEach { index -> SettingsEntry(sections[index], hints[index], onClick = { navigate(index + 1) }) }
+        }
+        if (!accountsVisible && !togetherVisible && !audio && !storage && general.isEmpty()) {
+            BasicText("No matching settings", style = type.s.secondary, modifier = Modifier.padding(20.dp))
+        }
+        if (query.isBlank()) SettingsBrand(Modifier.padding(top = 20.dp, bottom = 24.dp), showVersion = true)
     }
 }
 
@@ -223,7 +280,7 @@ internal fun SettingsGroup(title: String, content: @Composable () -> Unit) {
     val palette = LocalAppearance.current.colorPalette
     Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp),
         verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        SettingsEntryGroupText(title)
+        if (title.isNotBlank()) SettingsEntryGroupText(title)
         Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(18.dp)).background(palette.background2),
             verticalArrangement = Arrangement.spacedBy(1.dp)) {
             CompositionLocalProvider(LocalSettingsGrouped provides true) { content() }
@@ -243,6 +300,8 @@ internal fun SettingsBrand(modifier: Modifier = Modifier, showVersion: Boolean =
 }
 
 private fun settingsIcon(title: String): Int? = when (title) {
+    "Account & integrations" -> R.drawable.person
+    "WEST Together" -> R.drawable.radio
     "Playback & audio", "Equalizer" -> R.drawable.equalizer
     "Appearance & motion" -> R.drawable.color_palette
     "Storage & backup", "Storage" -> R.drawable.server

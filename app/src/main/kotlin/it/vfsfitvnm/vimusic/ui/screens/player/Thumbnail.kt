@@ -27,6 +27,9 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import it.vfsfitvnm.vimusic.Frost
+import it.vfsfitvnm.vimusic.Season
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
@@ -125,7 +128,7 @@ fun Thumbnail(
             modifier = modifier
                 .aspectRatio(1f)
                 .then(artworkModifier)
-                .clip(LocalAppearance.current.thumbnailShape)
+                .clip(if(Frost.globe && Season.day in 0..14 && !isShowingLyrics && !isShowingStatsForNerds) CircleShape else LocalAppearance.current.thumbnailShape)
                 .size(thumbnailSizeDp)
         ) {
             AsyncImage(
@@ -133,7 +136,11 @@ fun Thumbnail(
                 contentDescription = null,
                 contentScale = ContentScale.Crop,
                 modifier = Modifier
-                    .graphicsLayer { scaleX = artworkScale; scaleY = artworkScale }
+                    .graphicsLayer { scaleX = artworkScale; scaleY = artworkScale
+                        if(Season.day in 0..14 && Season.motion) {
+                            rotationY=Frost.wind*.047f+kotlin.math.sin(Season.phase)
+                            rotationX=kotlin.math.sin(Season.phase*.8f)
+                        } else { rotationX=0f;rotationY=0f } }
                     .pointerInput(Unit) {
                         detectTapGestures(
                             onTap = { onShowLyrics(true) },
@@ -143,6 +150,8 @@ fun Thumbnail(
                     .fillMaxSize()
             )
 
+            if(!isShowingLyrics && !isShowingStatsForNerds)
+                it.vfsfitvnm.vimusic.FrostCorners(LocalAppearance.current.colorPalette.accent)
             Lyrics(
                 mediaId = currentWindow.mediaItem.mediaId,
                 isDisplayed = isShowingLyrics && error == null,

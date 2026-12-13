@@ -1,0 +1,48 @@
+package it.vfsfitvnm.vimusic.ui.screens.settings
+
+import android.widget.Toast
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.ui.platform.LocalContext
+import com.google.android.gms.auth.api.signin.GoogleSignIn
+import it.vfsfitvnm.vimusic.BuildConfig
+import it.vfsfitvnm.vimusic.WestSync
+
+@Composable
+internal fun rememberWestLogin(onSuccess: () -> Unit = {}): () -> Unit {
+    val context = LocalContext.current
+    val launcher = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) {
+        val result = GoogleSignIn.getSignedInAccountFromIntent(it.data)
+        if (result.isSuccessful) {
+            WestSync.connect(context, result.result)
+            onSuccess()
+        } else if (it.resultCode != android.app.Activity.RESULT_CANCELED) {
+            Toast.makeText(context,"Google sign-in unavailable. Please retry.",Toast.LENGTH_SHORT).show()
+        }
+    }
+    return { launcher.launch(WestSync.client(context).signInIntent) }
+}
+
+@Composable
+internal fun CloudAccount() {
+    if (!BuildConfig.APPLICATION_ID.endsWith(".winter2026")) return
+    val context = LocalContext.current
+    var expanded by rememberSaveable { mutableStateOf(false) }
+    val login = rememberWestLogin()
+    val signed = GoogleSignIn.getLastSignedInAccount(context)?.takeIf { WestSync.connected }
+    SettingsEntry(signed?.displayName ?: "WEST account",
+        signed?.email ?: "Continue with Google",
+        onClick = { if (WestSync.connected) expanded = !expanded else login() })
+    if (!expanded || !WestSync.connected) return
+    val lastSync = WestSync.lastSync.takeIf { it > 0 }?.let {
+        java.text.DateFormat.getDateTimeInstance().format(java.util.Date(it))
+    }
+    SettingsEntry("WEST Cloud", listOfNotNull(WestSync.status, lastSync?.let { "Last synced $it" }).joinToString(" · "),
+        onClick = if (WestSync.requiresLogin) login else null)
+    SettingsEntry("Switch account","Choose another Google account",onClick={
+        WestSync.client(context).signOut().addOnSuccessListener { login() }
+    })
+    SettingsEntry("Sign out","Continue as guest",onClick={WestSync.disconnect(context)})
+}

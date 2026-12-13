@@ -5,6 +5,8 @@ import it.vfsfitvnm.vimusic.ui.components.themed.browsePageColor
 import it.vfsfitvnm.vimusic.ui.styling.glassSurface
 
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.border
+import it.vfsfitvnm.vimusic.WestSync
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.window.Popup
 import it.vfsfitvnm.vimusic.updater.AppUpdateManager
@@ -23,6 +25,10 @@ import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicText
 import androidx.compose.runtime.*
+import it.vfsfitvnm.vimusic.westWaveform
+import it.vfsfitvnm.vimusic.ui.components.themed.LocalReducedMotion
+import it.vfsfitvnm.vimusic.Season
+
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -97,6 +103,17 @@ fun QuickPicks(
     val (palette, typography) = LocalAppearance.current
     val binder = LocalPlayerServiceBinder.current
     val menuState = LocalMenuState.current
+    DisposableEffect(Unit) {
+        Season.home=true
+        onDispose { Season.home=false }
+    }
+    val signedIn = WestSync.connected
+    val profileContext = LocalContext.current
+    val account = if (signedIn) com.google.android.gms.auth.api.signin.GoogleSignIn.getLastSignedInAccount(profileContext) else null
+    val listener = profileContext.preferences.getString("west.name",null)?.trim().orEmpty()
+        .ifBlank { account?.givenName.orEmpty() }
+    val stationTitle = if (listener.isBlank()) "Your Station" else "$listener’s Station"
+    val winterDay=Season.day
     val artworkContext = LocalContext.current.applicationContext
     LaunchedEffect(artworkContext) {
         kotlinx.coroutines.delay(1500)
@@ -147,10 +164,39 @@ fun QuickPicks(
     }
 
     val related = relatedPageResult?.getOrNull()
-    val relatedSongs = remember(related) {
+    val originalSongs = remember(related) {
         HomeShelfPolicy.unique(related?.songs.orEmpty().filter {
             it.info?.endpoint?.videoId != null
         }) { it.key }
+    }
+    val winterMoods = remember(winterDay) { WinterFeed.moods(winterDay) }
+    val daily = it.vfsfitvnm.vimusic.WinterCycle.mix(winterDay)
+    var winterSongs by remember(daily) { mutableStateOf(emptyList<Innertube.SongItem>()) }
+    LaunchedEffect(daily,store) {
+        val query = daily?.second ?: return@LaunchedEffect
+        store.awaitIdle()
+        try {
+            winterSongs = it.vfsfitvnm.vimusic.ui.performance.MusicBrowseCache.songs(query)
+        } catch (cancel:kotlinx.coroutines.CancellationException) { throw cancel }
+        catch (_:Exception) { winterSongs = emptyList() }
+    }
+    val fresh = freshFeed.value
+    val taste = tasteFeed.value
+    val seasonal = remember(winterSongs, originalSongs, fresh.songs, taste.songs, discoveryPrefs.muted, recent, trending) {
+        val seen = (originalSongs + fresh.songs + taste.songs).mapTo(hashSetOf()) { it.key }
+        seen.addAll(discoveryPrefs.muted)
+        recent.forEach { seen.add(it.id) }
+        trending?.let { seen.add(it.id) }
+        winterSongs.filter { it.key.isNotBlank() && seen.add(it.key) }.take(10)
+    }
+    val relatedSongs = remember(originalSongs,seasonal) {
+        WinterFeed.mix(originalSongs,seasonal.drop(1).filterIndexed { i,_ -> i%3==0 },1)
+    }
+    val mixedFresh = remember(fresh,seasonal) {
+        fresh.copy(songs=WinterFeed.mix(fresh.songs,seasonal.drop(1).filterIndexed { i,_ -> i%3==1 },2))
+    }
+    val mixedTaste = remember(taste,seasonal) {
+        if(taste.songs.isEmpty()) taste else taste.copy(songs=WinterFeed.mix(taste.songs,seasonal.drop(1).filterIndexed { i,_ -> i%3==2 },1))
     }
     val relatedAlbums = remember(related) { HomeShelfPolicy.unique(
         related?.albums.orEmpty().filter { it.info?.endpoint?.browseId != null }
@@ -191,7 +237,7 @@ fun QuickPicks(
 
     BoxWithConstraints(Modifier.fillMaxSize()) {
         val pageWidth = minOf(maxWidth * 0.88f, 440.dp)
-        val cardWidth = minOf(maxWidth * 0.62f, 280.dp)
+        val cardWidth = minOf(maxWidth * 0.60f, 280.dp)
         CompositionLocalProvider(LocalHomeFeedStore provides store,
             LocalHomeSinglePageFits provides (pageWidth + 32.dp <= maxWidth)) {
         LazyColumn(
@@ -210,18 +256,7 @@ fun QuickPicks(
                         // Compact, tightly cropped theme-aware wordmark. Both variants
                         // retain WEST's red wave, with no extra tagline on Home.
                         Column(modifier = Modifier.weight(1f)) {
-                            Image(
-                                painter = painterResource(
-                                    if (palette.isDark) R.drawable.west_logo_wordmark_dark
-                                    else R.drawable.west_logo_wordmark_light
-                                ),
-                                contentDescription = "WEST logo",
-                                modifier = Modifier.widthIn(max = 152.dp)
-                                    .fillMaxWidth()
-                                    .height(40.dp),
-                                alignment = Alignment.CenterStart,
-                                contentScale = ContentScale.Fit
-                            )
+                            HomeWordmark(palette.isDark, binder?.player)
                         }
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             WestHomeActions(onSettings, onInsights)
@@ -233,7 +268,7 @@ fun QuickPicks(
             // The lead shelf uses 3:4 portrait cards with artwork and overlaid labels.
             // Its recommendations come from WEST playback, rather than fake hardcoded songs.
             item(key = "top-picks-title", contentType = "shelf-title") {
-                HomeShelfTitle(HomeShelfPolicy.TOP_PICKS)
+                HomeShelfTitle("Top Picks for You")
             }
             item(key = "top-picks", contentType = "portrait-shelf") {
                 Column(Modifier.fillMaxWidth()) {
@@ -249,8 +284,16 @@ fun QuickPicks(
                                     onClick = { onAlbumClick(album.key) })
                             }
                         }
+                        seasonal.firstOrNull()?.let { track ->
+                            item(key="seasonal/"+track.key,contentType="portrait-card") {
+                                PortraitPickCard("Daily surprise  ·  "+daily?.first,track.info?.name.orEmpty(),
+                                    track.authors?.joinToString(", ") { it.name.orEmpty() }.orEmpty(),
+                                    track.thumbnail?.url, Color(winterMoods.first().color),cardWidth,
+                                    onClick = { binder?.playSmartQueue(track.asMediaItem,seasonal.map { it.asMediaItem }) })
+                            }
+                        }
                         item(key = "station", contentType = "portrait-card") {
-                            PortraitPickCard("Made for you", "Your Station", "",
+                            PortraitPickCard("Made for you", stationTitle, "",
                                 null, Color(0xFFE52D63), cardWidth, graphic = "station",
                                 onClick = {
                                     val seed = recents.firstOrNull() ?: trending
@@ -308,14 +351,14 @@ fun QuickPicks(
             // A song/position change no longer recomposes every top-pick and discovery shelf.
             item(key = "continue-listening", contentType = "playing-shelf") { HomeNowPlayingShelf(onOpenPlayer) }
 
-            item(key = "taste-discovery", contentType = "song-shelf") { TasteDiscoverySection(tasteFeed.value, pageWidth) }
+            item(key = "taste-discovery", contentType = "song-shelf") { TasteDiscoverySection(mixedTaste, pageWidth) }
             item(key = "local-intelligence", contentType = "intelligence-shelf") {
                 IntelligenceSection(intelligenceFeed.value, pageWidth, rediscover = false)
             }
             item(key = "forgotten-gems", contentType = "intelligence-shelf") {
                 IntelligenceSection(intelligenceFeed.value, pageWidth, rediscover = true)
             }
-            item(key = "fresh-discoveries", contentType = "song-shelf") { HomeFreshDiscoveries(freshFeed.value, pageWidth) }
+            item(key = "fresh-discoveries", contentType = "song-shelf") { HomeFreshDiscoveries(mixedFresh, pageWidth) }
 
             item(key = "quick-picks-title", contentType = "shelf-title") {
                 HomeShelfTitle(HomeShelfPolicy.QUICK_PICKS)
@@ -437,7 +480,7 @@ private fun PortraitPickCard(
         Color.Transparent, Color.Transparent, Color.Black.copy(alpha = .82f)
     )) }
     Box(Modifier.width(width).then(pressModifier).aspectRatio(3f / 4f)
-        .clip(RoundedCornerShape(9.dp)).background(color)
+        .clip(RoundedCornerShape(13.dp)).background(color)
         .clickable(interactionSource = pressSource, indication = null, onClick = onClick)) {
         if (graphic != null) {
             Canvas(Modifier.fillMaxSize()) {
@@ -509,7 +552,7 @@ private fun HomeRecentShelf(recents: List<Song>, pages: List<List<Song>>, width:
             }
         }
     }
-    val art = Dimensions.thumbnails.song
+    val art = 44.dp
     val queue = remember<List<androidx.media3.common.MediaItem>>(recents) { recents.map(Song::asMediaItem) }
     HomeSongPages(pages, width, { it.id }) { song ->
         HomeSongRow(song = song, thumbnailSize = art,
@@ -567,6 +610,7 @@ private fun HomeNowPlayingShelf(onOpenPlayer: () -> Unit) {
 }
 
 @Composable
+@OptIn(androidx.compose.ui.ExperimentalComposeUiApi::class)
 private fun WestHomeActions(onSettings: () -> Unit, onInsights: () -> Unit) {
     val (palette, type) = LocalAppearance.current
     val state by AppUpdateManager.state.collectAsState()
@@ -591,8 +635,98 @@ private fun WestHomeActions(onSettings: () -> Unit, onInsights: () -> Unit) {
             modifier = Modifier.padding(12.dp).size(22.dp),
             description = if (state is UpdateUiState.ReadyToInstall) "Install update" else "Download update")
     }
-    IconButton(onClick = onInsights, icon = R.drawable.west_insights,
-        color = palette.text, modifier = Modifier.padding(12.dp).size(22.dp), description = "Listening Insights")
-    IconButton(onClick = onSettings, icon = R.drawable.gear,
-        color = palette.text, modifier = Modifier.padding(12.dp).size(22.dp), description = "Settings")
+    val context = LocalContext.current
+    val connected = WestSync.connected
+    val profile = if (connected) com.google.android.gms.auth.api.signin.GoogleSignIn.getLastSignedInAccount(context) else null
+    val name = context.preferences.getString("west.name",null).orEmpty()
+        .ifBlank { profile?.displayName ?: "Guest" }
+    val login = it.vfsfitvnm.vimusic.ui.screens.settings.rememberWestLogin()
+    var open by remember { mutableStateOf(false) }
+    Box(Modifier.size(48.dp).clip(androidx.compose.foundation.shape.CircleShape)
+        .background(palette.text.copy(alpha=.12f)).clickable(onClickLabel="Open profile") { open=true },
+        contentAlignment=Alignment.Center) {
+        BasicText(name.take(1).uppercase(),style=type.s.semiBold)
+        if (profile?.photoUrl != null) coil.compose.AsyncImage(model=profile.photoUrl,
+            contentDescription="Profile", contentScale=ContentScale.Crop,
+            modifier=Modifier.size(40.dp).clip(androidx.compose.foundation.shape.CircleShape))
+    }
+    if (open) androidx.compose.ui.window.Dialog(
+        onDismissRequest = { open = false },
+        properties = androidx.compose.ui.window.DialogProperties(usePlatformDefaultWidth = false)
+    ) {
+        val panelShape = RoundedCornerShape(24.dp)
+        Box(Modifier.fillMaxSize()) {
+            Box(Modifier.matchParentSize().clickable(onClickLabel = "Close account menu") { open = false })
+            Column(Modifier.align(Alignment.TopCenter).padding(top = 25.dp, start = 18.dp, end = 18.dp)
+                .widthIn(max = 420.dp).fillMaxWidth().clip(panelShape)
+                .background(Brush.verticalGradient(listOf(palette.background1, palette.background2)))
+                .border(1.dp, palette.text.copy(alpha = .12f), panelShape).padding(horizontal = 18.dp, vertical = 14.dp)) {
+                BasicText("Switch account", style = type.l.semiBold, modifier = Modifier.padding(bottom = 8.dp))
+                Row(Modifier.fillMaxWidth().heightIn(min = 60.dp),
+                    verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                    Box(Modifier.size(38.dp).clip(androidx.compose.foundation.shape.CircleShape)
+                        .background(palette.accent.copy(alpha = .18f)), contentAlignment = Alignment.Center) {
+                        BasicText(name.take(1).uppercase(), style = type.s.semiBold)
+                        profile?.photoUrl?.let { photo ->
+                            coil.compose.AsyncImage(model = photo, contentDescription = null,
+                                modifier = Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
+                        }
+                    }
+                    Column(Modifier.weight(1f)) {
+                        BasicText(name, style = type.s.semiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        BasicText(profile?.email ?: "Guest", style = type.xs.secondary, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    }
+                    if (connected) Image(painterResource(R.drawable.checkmark), "Active account",
+                        Modifier.size(19.dp), colorFilter = androidx.compose.ui.graphics.ColorFilter.tint(palette.accent))
+                }
+                Spacer(Modifier.height(8.dp))
+                if (it.vfsfitvnm.vimusic.BuildConfig.APPLICATION_ID.endsWith(".winter2026")) {
+                    AccountMenuRow(if (connected) "Add or switch account" else "Continue with Google", R.drawable.add) {
+                        open = false
+                        if (connected) WestSync.client(context).signOut().addOnSuccessListener { login() }
+                        else login()
+                    }
+                }
+                AccountMenuRow("Listening Insights", R.drawable.west_insights) { open = false; onInsights() }
+                AccountMenuRow("Settings", R.drawable.gear) { open = false; onSettings() }
+            }
+        }
+    }
+}
+
+@Composable
+private fun AccountMenuRow(label: String, icon: Int, action: () -> Unit) {
+    val (palette, type) = LocalAppearance.current
+    Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp))
+        .clickable(onClick = action).heightIn(min = 48.dp).padding(horizontal = 4.dp),
+        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(16.dp)) {
+        Image(painterResource(icon), null, Modifier.size(21.dp),
+            colorFilter = androidx.compose.ui.graphics.ColorFilter.tint(palette.text))
+        BasicText(label, style = type.s)
+    }
+}
+
+@Composable
+private fun HomeWordmark(dark: Boolean, player: Player?) {
+    var playing by remember(player) { mutableStateOf(player?.isPlaying == true) }
+    player?.DisposableListener {
+        object : Player.Listener {
+            override fun onIsPlayingChanged(isPlaying: Boolean) { playing = isPlaying }
+        }
+    }
+    val animate = playing && Season.foreground && !LocalReducedMotion.current
+    var phase by remember { mutableStateOf(0f) }
+    LaunchedEffect(animate) {
+        if (animate) {
+            val start = withFrameNanos { it }
+            while (true) withFrameNanos { phase = (it - start) / 1_000_000_000f }
+        }
+    }
+    Image(
+        painterResource(if (dark) R.drawable.west_logo_wordmark_dark else R.drawable.west_logo_wordmark_light),
+        contentDescription = "WEST logo",
+        modifier = Modifier.widthIn(max = 152.dp).fillMaxWidth().height(40.dp).westWaveform(animate) { phase },
+        alignment = Alignment.CenterStart,
+        contentScale = ContentScale.Fit
+    )
 }

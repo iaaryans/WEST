@@ -46,6 +46,7 @@ import it.vfsfitvnm.vimusic.utils.isAtLeastAndroid6
 import it.vfsfitvnm.vimusic.utils.isIgnoringBatteryOptimizations
 import it.vfsfitvnm.vimusic.utils.isInvincibilityEnabledKey
 import it.vfsfitvnm.vimusic.utils.pauseSearchHistoryKey
+import it.vfsfitvnm.vimusic.ui.screens.search.SearchPlays
 import it.vfsfitvnm.vimusic.utils.rememberPreference
 import it.vfsfitvnm.vimusic.utils.toast
 import kotlinx.coroutines.flow.distinctUntilChanged
@@ -179,6 +180,7 @@ fun PrivacySettings() {
         if (granted) UpdateBackgroundWorker.schedule(context, autoCheckUpdates)
     }
 
+    val playedCount = SearchPlays.rows(context.preferences,true).size
     val queriesCount by remember<kotlinx.coroutines.flow.Flow<Int>> {
         Database.queriesCount().distinctUntilChanged()
     }.collectAsState(initial = 0)
@@ -202,20 +204,20 @@ fun PrivacySettings() {
 
             SwitchSettingEntry(
                 title = "Pause search history",
-                text = "Neither save new searched queries nor show history",
+                text = "Stop saving and showing searches and songs played from search",
                 isChecked = pauseSearchHistory,
                 onCheckedChange = { pauseSearchHistory = it }
             )
 
             SettingsEntry(
                 title = "Clear search history",
-                text = if (queriesCount > 0) {
-                    "Delete $queriesCount search queries"
+                text = if (queriesCount > 0 || playedCount > 0) {
+                    "Delete $queriesCount searches and $playedCount songs from search history"
                 } else {
                     "History is empty"
                 },
-                isEnabled = queriesCount > 0,
-                onClick = { query(Database::clearQueries) }
+                isEnabled = queriesCount > 0 || playedCount > 0,
+                onClick = { context.preferences.edit().remove(SearchPlays.KEY).apply(); query(Database::clearQueries) }
             )
 
         }

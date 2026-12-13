@@ -107,14 +107,22 @@ internal fun MoodspaceScreen(onBack: (() -> Unit)? = null, onBrowseClick: (Strin
         }
         finally { catalogLoading = false }
     }
-    val sorted = remember(categories, profile.moods) {
-        MoodspaceCatalog.prioritize(categories, profile.moods)
+    val winterDay = it.vfsfitvnm.vimusic.Season.day
+    val winterMoods = remember(winterDay) { WinterFeed.moods(winterDay) }
+    val sorted = remember(categories, profile.moods,winterMoods) {
+        val normal=MoodspaceCatalog.prioritize(categories,profile.moods)
+        val extra=winterMoods.filterNot { mood -> normal.any { it.title.equals(mood.title,true) } }
+            .map { MoodExploreCategory(it.title,browseId="",stripeColor=it.color) }
+        WinterFeed.mix(normal,extra,0)
     }
 
     // A category is a subpage of Moodspace, not a new bottom navigation tab.
     var selectedKey by rememberSaveable { mutableStateOf<String?>(null) }
     val selected = remember<MoodExploreCategory?>(sorted, selectedKey) {
         sorted.firstOrNull { MoodspaceSafety.categoryId(it) == selectedKey }
+    }
+    LaunchedEffect(sorted,selectedKey) {
+        if(selectedKey!=null && selected==null) selectedKey=null
     }
     val listState = rememberLazyListState()
     var lastOpenedCategory by remember { mutableStateOf(selectedKey) }
@@ -168,7 +176,9 @@ internal fun MoodspaceScreen(onBack: (() -> Unit)? = null, onBrowseClick: (Strin
         resultsFailed = false
         try {
             val seen = LinkedHashMap<String, Innertube.SongItem>()
-            val queries = MoodspaceCatalog.discoveryQueries(name, tasteArtist, tasteLanguage, enabled)
+            val festival = winterMoods.firstOrNull { it.title==name }
+            val queries = if(festival!=null) listOf(festival.query)
+                else MoodspaceCatalog.discoveryQueries(name, tasteArtist, tasteLanguage, enabled)
             for (query in queries) {
                 val found = MusicBrowseCache.songs(query, force = categoryRefresh > 0)
                 found.forEach { song ->
@@ -375,6 +385,23 @@ private fun MoodExploreCard(
                 url = imageUrl, targetPixels = 320,
                 colorFilter = tone.duotone, modifier = Modifier.fillMaxSize()
             )
+        }
+        if (category.browseId.isBlank() && category.stripeColor != null && imageUrl == null) {
+            androidx.compose.foundation.Canvas(Modifier.fillMaxSize()) {
+                val r = size.height * .45f
+                val center = Offset(size.width - r*.48f,size.height*.82f)
+                drawCircle(Color.Black.copy(alpha=.58f),r,center)
+                for (ring in 4..9) drawCircle(Color.White.copy(alpha=.14f),r*ring/10f,center,
+                    style=androidx.compose.ui.graphics.drawscope.Stroke(width=1.dp.toPx()))
+                drawCircle(tone.stripe,r*.34f,center)
+                drawCircle(Color.White,r*.07f,center)
+                for(i in 0..6) {
+                    val star=Offset(size.width*(.40f+.08f*i),size.height*(.12f+((i*13)%9)*.062f))
+                    val a=if(i%3==0) 3.dp.toPx() else 1.5.dp.toPx()
+                    drawLine(Color.White, star-Offset(a,0f),star+Offset(a,0f),1.dp.toPx())
+                    drawLine(Color.White, star-Offset(0f,a),star+Offset(0f,a),1.dp.toPx())
+                }
+            }
         }
         Box(Modifier.fillMaxSize().background(
             Brush.verticalGradient(0f to Color.Black.copy(alpha = .24f),

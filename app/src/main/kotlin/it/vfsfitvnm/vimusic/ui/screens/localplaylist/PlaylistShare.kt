@@ -12,9 +12,7 @@ import android.graphics.Rect
 import android.graphics.RectF
 import android.util.Base64
 import it.vfsfitvnm.vimusic.sharing.SongShareCard
-import it.vfsfitvnm.vimusic.sharing.WEST_SHARE_HOME
 import java.util.zip.GZIPInputStream
-import java.util.zip.GZIPOutputStream
 import java.io.ByteArrayInputStream
 import android.widget.Toast
 import androidx.core.content.FileProvider
@@ -92,13 +90,19 @@ internal fun decodePlaylist(json: String): PortablePlaylist {
 }
 
 private const val MAX_SHARE_LINK = 6000
+private val canonicalShareLink = Regex("https://westapp\\.netlify\\.app/p/[A-Za-z0-9_-]{16}")
 
-internal fun playlistShareLink(content: String): String? {
-    val compressed = ByteArrayOutputStream().apply {
-        GZIPOutputStream(this).use { it.write(content.toByteArray(Charsets.UTF_8)) }
-    }.toByteArray()
-    val encoded = Base64.encodeToString(compressed, Base64.URL_SAFE or Base64.NO_WRAP or Base64.NO_PADDING)
-    return "${WEST_SHARE_HOME}#playlist=$encoded".takeIf { it.length <= MAX_SHARE_LINK }
+internal fun shortLinkOrAttachment(
+    content: String,
+    publish: (String) -> String = ::publishPlaylistLink,
+    onFailure: (Exception) -> Unit = {}
+): String? = try {
+    publish(content).also { require(canonicalShareLink.matches(it)) { "Invalid short playlist link" } }
+} catch (error: CancellationException) {
+    throw error
+} catch (error: Exception) {
+    onFailure(error)
+    null
 }
 
 internal fun decodePlaylistLink(encoded: String): PortablePlaylist {
@@ -149,45 +153,37 @@ internal suspend fun shareLocalPlaylist(context: Context, playlist: PlaylistWith
             val content = encodePlaylist(playlist.playlist.name, playlist.songs)
             val bytes = content.toByteArray(Charsets.UTF_8)
             require(bytes.size <= MAX_FILE_BYTES)
-            val directory = File(context.cacheDir, "shared")
-            check(directory.isDirectory || directory.mkdirs())
-            val file = File.createTempFile("WEST-playlist-", ".westplaylist", directory)
-            try {
-                file.writeBytes(bytes)
-                val uri = FileProvider.getUriForFile(context, "${context.packageName}.fileprovider", file)
-                val link = try {
-                    publishPlaylistLink(content)
-                } catch (e: CancellationException) { throw e }
-                catch (e: Exception) { null }
-                val art = playlistArtwork(context, playlist.songs)
-                val bitmap = try {
-                    SongShareCard.render(context, art, label(playlist.playlist.name, "WEST playlist"),
-                        "${playlist.songs.size} songs · WEST Playlist", WEST_SHARE_HOME)
-                } finally { art?.recycle() }
-                val card = File.createTempFile("WEST-playlist-card-", ".png", directory)
+            val title = label(playlist.playlist.name, "WEST playlist")
+            val count = playlist.songs.distinctBy { it.id }.size
+            val caption = "$title · $count ${if (count == 1) "song" else "songs"}"
+            val link = shortLinkOrAttachment(content, onFailure = { error ->
+                android.util.Log.w("WESTPlaylistShare", "Short link unavailable: " + error.javaClass.simpleName)
+            })
+            if (link != null) Intent(Intent.ACTION_SEND).apply {
+                type = "text/plain"
+                putExtra(Intent.EXTRA_TEXT, "🎵 Check out my playlist on WEST!\n\n" +
+                    "$caption\n$link")
+            } else {
+                val directory = File(context.cacheDir, "shared")
+                check(directory.isDirectory || directory.mkdirs())
+                val file = File.createTempFile("WEST-playlist-", ".westplaylist", directory)
                 try {
-                    card.outputStream().use { check(bitmap.compress(Bitmap.CompressFormat.PNG, 100, it)) }
-                } finally { bitmap.recycle() }
-                val cardUri = FileProvider.getUriForFile(context, "${context.packageName}.fileprovider", card)
-                if (link != null) Intent(Intent.ACTION_SEND).apply {
-                    type = "image/png"
-                    putExtra(Intent.EXTRA_STREAM, cardUri)
-                    putExtra(Intent.EXTRA_TEXT, "${playlist.playlist.name} · ${playlist.songs.size} songs\n$link")
-                    clipData = ClipData.newRawUri("WEST playlist card", cardUri)
-                    addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
-                } else Intent(Intent.ACTION_SEND).apply {
-                    type = "application/octet-stream"
-                    putExtra(Intent.EXTRA_STREAM, uri)
-                    putExtra(Intent.EXTRA_TEXT, "Import the attached WEST playlist in Library → Import Playlist.\n$WEST_SHARE_HOME")
-                    clipData = ClipData.newRawUri("WEST playlist", uri)
-                    addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                    file.writeBytes(bytes)
+                    val uri = FileProvider.getUriForFile(context, "${context.packageName}.fileprovider", file)
+                    Intent(Intent.ACTION_SEND).apply {
+                        type = "application/octet-stream"
+                        putExtra(Intent.EXTRA_STREAM, uri)
+                        putExtra(Intent.EXTRA_TEXT, "$caption\nImport this file in WEST → Library → Import Playlist.")
+                        clipData = ClipData.newRawUri("WEST playlist", uri)
+                        addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                    }
+                } catch (e: Exception) {
+                    file.delete()
+                    throw e
                 }
-            } catch (e: Exception) {
-                file.delete()
-                throw e
             }
         }
-        if (intent.type != "image/png") Toast.makeText(context, "Short link unavailable. Sharing a portable playlist file instead.", Toast.LENGTH_LONG).show()
+        if (intent.type == "application/octet-stream") Toast.makeText(context, "Short link unavailable. Sharing a portable playlist file instead.", Toast.LENGTH_LONG).show()
         context.startActivity(Intent.createChooser(intent, "Share playlist"))
     } catch (e: CancellationException) {
         throw e

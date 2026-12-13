@@ -21,24 +21,34 @@
 
 ## About
 
+This repository is Adarsh Singh’s development fork. The [upstream project](https://github.com/iaaryans/WEST) hosts official releases. WEST is collaborative work with [Aaryan](https://github.com/iaaryans), building on ViMusic and its contributors.
+
 WEST is a free, ad-free Android music client that streams from YouTube Music. It started as a rework of [ViMusic](https://github.com/vfsfitvnm/ViMusic) and grew into its own player: reliable playback, a personalized Home, mood-based discovery, listening statistics with a Wrapped-style annual summary, Spotify playlist import, branded song share cards, and a built-in updater that fetches new versions straight from GitHub Releases.
 
 No account is required for normal listening. Playlists and listening history are stored locally unless you explicitly use sharing or another network feature. Optional analytics and local crash reports are off by default. See the [privacy notice](PRIVACY.md) for network services and data handling.
 
 WEST v0.5.29 introduces production Together 2.0 rooms with six-character invitations, shared queues and synchronized playback. See the [production operations notes](docs/together-production-candidate.md).
 
+## Upcoming: WEST v0.5.31 — The Connected Update
+
+*Your music. Your taste. Your world.*
+
+The development candidate (version code 47) introduces redesigned taste setup and account controls, searchable Settings, a 48-hour played-from-Search list, improved playback recovery, and short playlist sharing with branded Together invitations. Optional Google sign-in, isolated library profiles, WEST Cloud playlist/favourite sync and Drive backup are being evaluated in the test package.
+
+The latest application-code Android CI passed. Live sharing routes, production Google authentication and Cloud configuration, signed-device verification, and upstream release approval remain pending. The seasonal Winter experience is disabled; the original launcher icon is retained. This is not a public release. See the [integration and release checklist](docs/WEST-v0.5.31-INTEGRATION.md).
+
 ## Download
 
 | | |
 | --- | --- |
-| **Latest release** | [**WEST v0.5.29**](https://github.com/iaaryans/WEST/releases/latest) — 2 December 2026 |
-| **Direct APK** | [`WEST-v0.5.29.apk`](https://github.com/iaaryans/WEST/releases/download/v0.5.29/WEST-v0.5.29.apk) (6.34 MB, signed, R8-optimized) |
-| **Checksum** | [`SHA256-v0.5.29.txt`](https://github.com/iaaryans/WEST/releases/download/v0.5.29/SHA256-v0.5.29.txt) |
+| **Latest release** | [**WEST v0.5.30**](https://github.com/iaaryans/WEST/releases/tag/v0.5.30) · 7 December 2026 |
+| **Direct APK** | [`WEST-v0.5.30.apk`](https://github.com/iaaryans/WEST/releases/download/v0.5.30/WEST-v0.5.30.apk) |
+| **Checksum** | [`SHA256-v0.5.30.txt`](https://github.com/iaaryans/WEST/releases/download/v0.5.30/SHA256-v0.5.30.txt) |
 | **Requires** | Android 5.0 (API 21) or newer |
 
 **Install:**
 
-1. Download `WEST-v0.5.29.apk` from the release page.
+1. Download `WEST-v0.5.30.apk` from the release page.
 2. Open it on your device and allow installs from that source when Android asks.
 3. Launch WEST and start listening.
 
@@ -53,7 +63,7 @@ Already installed? The in-app updater detects new releases automatically — see
 - **WEST Intelligence** — on-device recommendations built from your taste profile, listening history, favorites and feedback. Ranking runs on-device; online catalog lookups and optional network features still contact their respective services.
 - **First-launch personalization** — pick languages, favorite artists, songs and moods to cold-start your recommendations (fully skippable, editable later).
 - **Timed mixes** — duration-bounded mixes assembled from your library, with remix and ending options.
-- **Search** — online catalog search with suggestions, saved and pinned queries, library and listening-history search, and voice input.
+- **Search** — online catalog search with suggestions, recent queries and songs played from Search (48-hour history), library and listening-history search, and voice input.
 
 ### Playback
 
@@ -70,7 +80,7 @@ Already installed? The in-app updater detects new releases automatically — see
 - Favorites, local playlists, albums and artists, with drag-to-reorder.
 - **Spotify playlist import** — paste a public playlist link and WEST matches every track to YouTube Music automatically.
 - **Branded song share cards** — every share generates a 1080 × 1350 PNG card with artwork, title, artist and a public track link.
-- **Playlist sharing** — send the full track list with YouTube Music links via the Android share sheet.
+- **Playlist sharing** — share a WEST playlist link or portable playlist file via the Android share sheet.
 - Full database backup and restore from Settings.
 
 ### Insights and Wrapped
@@ -119,7 +129,7 @@ cd WEST
 ./gradlew --no-daemon -PwestPreview :app:testDebugUnitTest :innertube:test :kugou:test :app:lintDebug :app:assembleDebug
 ```
 
-The debug APK lands in `app/build/outputs/apk/debug/`. `-PwestPreview` builds the preview variant (`.preview` application-ID suffix); omit it for the standard debug variant.
+The debug APK lands in `app/build/outputs/apk/debug/`. `-PwestPreview` builds the preview variant (`.winter2026` application-ID suffix); omit it for the standard debug variant.
 
 Release APKs are built and signed by GitHub Actions: configured pushes and pull requests run the JVM test suite, Android lint, APK compilation and verification. Release-tag workflows build and publish signed, R8-minified APKs; a successful artifact build alone is not a public release.
 
@@ -127,6 +137,7 @@ Release APKs are built and signed by GitHub Actions: configured pushes and pull 
 
 | Version | Released | Highlights |
 | --- | --- | --- |
+| [v0.5.30](https://github.com/iaaryans/WEST/releases/tag/v0.5.30) | 7 Dec 2026 | Sound & Signature, Audio Studio, Wrapped and Insights updates |
 | [v0.5.29](https://github.com/iaaryans/WEST/releases/tag/v0.5.29) | 2 Dec 2026 | Together 2.0, durable room state, encrypted membership recovery |
 | [v0.5.28](https://github.com/iaaryans/WEST/releases/tag/v0.5.28) | 2 Dec 2026 | Opt-in diagnostics, APK integrity checks, storage presets |
 | [v0.5.27](https://github.com/iaaryans/WEST/releases/tag/v0.5.27) | 2 Dec 2026 | Optional legacy Cloudflare gateway and Render fallback |
@@ -198,6 +209,16 @@ Release APKs are built and signed by GitHub Actions: configured pushes and pull 
 4. Open a pull request — contributions are accepted under GPL-3.0.
 
 Bug reports use the issue templates in `.github/ISSUE_TEMPLATE/`.
+
+## Selected contributions
+
+See [Adarsh Singh’s contribution record](https://github.com/adarsh01-cyber/adarsh01-cyber/blob/main/docs/west-contributions.md) for the development timeline, commit evidence, and credit for collaborative work.
+
+| Area | Work in upstream |
+| --- | --- |
+| Playback synchronization | Together 2.0 room state with Cloudflare Durable Objects, Android playback integration, and reconnection work ([PR #32](https://github.com/iaaryans/WEST/pull/32)). |
+| Android product and UI | Audio Studio, the floating mini-player, Wrapped, and Listening Insights updates ([PR #34](https://github.com/iaaryans/WEST/pull/34)). |
+| Reliability | Smart Queue filtering, storage presets, updater integrity checks, and regression coverage ([PR #31](https://github.com/iaaryans/WEST/pull/31)). |
 
 ## Acknowledgements
 

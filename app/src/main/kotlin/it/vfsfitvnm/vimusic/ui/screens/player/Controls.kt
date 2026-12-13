@@ -215,6 +215,7 @@ fun Controls(
         )
 
         SeekBar(
+            winterPlayback = true,
             value = scrubbingPosition ?: position,
             minimumValue = 0,
             maximumValue = duration,

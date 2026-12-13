@@ -57,8 +57,9 @@ fun WestTogetherDialog(inviteServer: String? = null, inviteCode: String? = null,
     val scope = rememberCoroutineScope()
     val prefs = remember { context.getSharedPreferences("west_together", 0) }
     val room by WestTogether.room.collectAsState()
+    val relay by WestTogether.winterRelay.collectAsState()
     val server = WestTogether.preferredServer
-    var nickname by rememberSaveable { mutableStateOf(prefs.getString("nickname", "").orEmpty()) }
+    var nickname by rememberSaveable { mutableStateOf(prefs.getString("nickname", context.getSharedPreferences("preferences" + it.vfsfitvnm.vimusic.LibraryProfile.suffix,0).getString("west.name","")).orEmpty()) }
     var code by rememberSaveable(inviteCode) { mutableStateOf(inviteCode.orEmpty()) }
     var mode by rememberSaveable(inviteCode) { mutableStateOf(if (inviteCode.isNullOrBlank()) "landing" else "join") }
     var capacity by rememberSaveable { mutableStateOf(5) }
@@ -79,6 +80,7 @@ fun WestTogetherDialog(inviteServer: String? = null, inviteCode: String? = null,
         properties = DialogProperties(usePlatformDefaultWidth = false, dismissOnClickOutside = false)) {
         Box(Modifier.fillMaxSize().background(palette.background0)) {
         BrowseBackdrop(Modifier.matchParentSize())
+        it.vfsfitvnm.vimusic.WinterScene(true,room.code,room.connectedMembers)
         Column(Modifier.fillMaxSize().background(palette.background0.copy(alpha = .18f)).imePadding()) {
             Box(Modifier.padding(horizontal = 22.dp, vertical = 14.dp).size(48.dp)
                 .clip(CircleShape).background(palette.glassBrush())
@@ -210,10 +212,10 @@ fun WestTogetherDialog(inviteServer: String? = null, inviteCode: String? = null,
                             }
                         }
                         TogetherAction("Invite friends", primary = true) {
-                            val link = if (room.server == WestTogether.DEFAULT_SERVER) "${room.server}/invite/${room.code}"
-                                else "west://party/${room.code}?server=${android.net.Uri.encode(room.server)}"
+                            val link = "https://westapp.netlify.app/join/" +
+                                (if (room.server == WestTogether.DEFAULT_SERVER) "legacy/" else "") + room.code
                             val prefix = if (room.server == WestTogether.DEFAULT_SERVER && WestTogether.v2Origin.isNotEmpty()) "LEGACY-" else ""
-                            val text = "Join my WEST Together session!\n$link\nRoom: $prefix${room.code}"
+                            val text = "🎧 Join me on WEST Together!\nListen together, in sync.\n\nRoom code: $prefix${room.code}\n$link"
                             context.startActivity(Intent.createChooser(Intent(Intent.ACTION_SEND)
                                 .setType("text/plain").putExtra(Intent.EXTRA_TEXT, text), "Invite friends"))
                         }
@@ -221,11 +223,15 @@ fun WestTogetherDialog(inviteServer: String? = null, inviteCode: String? = null,
                     Spacer(Modifier.height(12.dp))
                     TogetherCard {
                         BasicText("Members ($connected online · ${room.members.size}/${room.capacity})", style = typography.m.color(palette.text).copy(fontWeight = FontWeight.SemiBold))
+                        if(it.vfsfitvnm.vimusic.Season.day in 0..14 && it.vfsfitvnm.vimusic.Season.motion)
+                            TogetherAction(if(relay) "Throw a snowball" else "Preview snowball · local") { WestTogether.throwSnowball() }
                         room.members.forEach { (id, name) ->
                             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                                 Box(Modifier.size(38.dp).background(palette.accent.copy(alpha = .14f), CircleShape),
                                     contentAlignment = Alignment.Center) {
-                                    BasicText(name.take(1).uppercase(), style = typography.m.color(palette.text))
+                                    if(it.vfsfitvnm.vimusic.Season.day in 0..14)
+                                        it.vfsfitvnm.vimusic.SnowGuest(name.endsWith(" · Host"),id)
+                                    else BasicText(name.take(1).uppercase(), style = typography.m.color(palette.text))
                                 }
                                 Column(Modifier.weight(1f).padding(horizontal = 12.dp)) {
                                     BasicText(name, style = typography.s.color(palette.text))
@@ -481,7 +487,7 @@ private fun togetherStatus(status: String): String = when {
 }
 
 private val roomInvite = Regex(
-    """(?:https://west-together\.onrender\.com/invite/|west://party/)([a-z0-9]{6})(?=[/?#\s]|$)""",
+    """(?:https://west-together\.onrender\.com/invite/|https://westapp\.netlify\.app/join/(?:legacy/)?|west://party/)([a-z0-9]{6})(?=[/?#\s]|$)""",
     RegexOption.IGNORE_CASE
 )
 
@@ -490,6 +496,8 @@ private fun togetherInviteAuthority(input: String, inviteServer: String?, defaul
     val v2 = WestTogether.v2Origin
     if (input.trim().startsWith("LEGACY-", ignoreCase = true) || input.contains("$legacy/invite/", ignoreCase = true)) return legacy
     val deepLink = roomInvite.find(input)?.value
+    if (deepLink?.startsWith("https://westapp.netlify.app/join/legacy/", ignoreCase = true) == true) return legacy
+    if (deepLink?.startsWith("https://westapp.netlify.app/join/", ignoreCase = true) == true) return v2
     if (deepLink != null && deepLink.startsWith("west://", ignoreCase = true)) {
         val full = input.substring(input.indexOf(deepLink)).takeWhile { !it.isWhitespace() }
         val requested = runCatching { android.net.Uri.parse(full).getQueryParameter("server") }.getOrNull()

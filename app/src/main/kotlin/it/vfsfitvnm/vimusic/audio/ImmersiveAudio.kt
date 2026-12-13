@@ -96,9 +96,10 @@ private fun spatialCapabilities(manager: AudioManager, base: AudioDeviceCapabili
 
 /** Selected track metadata, not proof of the device's rendered Dolby output. */
 @Composable
-internal fun rememberAudioFormat(player: ExoPlayer, mediaId: String): Format? {
+internal fun rememberAudioFormat(player: ExoPlayer, mediaId: String? = null): Format? {
     fun selected(): Format? {
-        if (player.currentMediaItem?.mediaId != mediaId || player.playbackState == Player.STATE_IDLE) return null
+        val currentId = player.currentMediaItem?.mediaId ?: return null
+        if ((mediaId != null && currentId != mediaId) || player.playbackState == Player.STATE_IDLE) return null
         return player.currentTracks.groups.asSequence().filter { it.type == C.TRACK_TYPE_AUDIO }
             .mapNotNull { group -> (0 until group.length).firstOrNull { group.isTrackSelected(it) }?.let { group.getTrackFormat(it) } }
             .firstOrNull()

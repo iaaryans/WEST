@@ -356,6 +356,8 @@ interface Database {
 
     @Query("DELETE FROM Event")
     fun clearEvents()
+    @Query("SELECT e.songId,s.title,s.artistsText,e.timestamp,e.playTime FROM Event e JOIN Song s ON e.songId=s.id WHERE e.timestamp >= :start AND e.timestamp < :end AND e.playTime >= 30000 ORDER BY e.timestamp,e.id")
+    fun winterPlays(start: Long, end: Long): Flow<List<WinterPlay>>
 
     @Query("DELETE FROM Event WHERE songId = :songId")
     fun clearEventsFor(songId: String)
@@ -521,7 +523,7 @@ abstract class DatabaseInitializer protected constructor() : RoomDatabase() {
         operator fun invoke() {
             if (!::Instance.isInitialized) {
                 Instance = Room
-                    .databaseBuilder(this@Context, DatabaseInitializer::class.java, "data.db")
+                    .databaseBuilder(this@Context, DatabaseInitializer::class.java, "data" + LibraryProfile.suffix + ".db")
                     .addMigrations(
                         From8To9Migration(),
                         From10To11Migration(),

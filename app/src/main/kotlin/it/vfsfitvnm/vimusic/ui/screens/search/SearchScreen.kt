@@ -97,7 +97,7 @@ fun SearchScreen(initialTextInput: String, onSearch: (String) -> Unit, onViewPla
             input = value.text,
             onSearch = { query -> mode = 0; value = TextFieldValue(query, TextRange(query.length)); onSearch(query) },
             onClearFilters = if (mode == 1) ({ holder.removeState(1); mode = 0 }) else null,
-            showPinned = mode == 0
+            showSeasonal = mode == 0
         )
         Box(Modifier.weight(1f)) {
             CompositionLocalProvider(LocalPlayerAwareWindowInsets provides insets.only(WindowInsetsSides.Bottom)) {

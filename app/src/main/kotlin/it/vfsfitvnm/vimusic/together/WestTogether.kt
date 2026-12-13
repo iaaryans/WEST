@@ -728,7 +728,22 @@ object WestTogether {
             if (generation == attempt && session == s) connect(s, attempt)
         }
     }
+    val snowball=MutableStateFlow(0L)
+    val winterRelay=MutableStateFlow(false)
+    private var lastThrow=0L
+    fun throwSnowball() {
+        val now=SystemClock.elapsedRealtime()
+        if(now-lastThrow<1800) return
+        lastThrow=now
+        if(winterRelay.value && session?.let { isV2(it.base) }==true && send(JSONObject().put("type","snowball"))) return
+        snowball.value=if(clockSynced) now+offset else System.currentTimeMillis()
+    }
     private fun receive(frame: JSONObject) {
+        if(frame.optString("type")=="welcome") winterRelay.value=frame.optBoolean("snowRelay",false)
+        if(frame.optString("type")=="snowball") {
+            snowball.value=frame.optLong("at",0L)
+            return
+        }
         if (session?.let { isV2(it.base) } == true && frame.optString("type") in listOf("welcome", "state")) {
             receiveV2(frame)
             return

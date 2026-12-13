@@ -164,6 +164,7 @@ internal object SongShareCard {
         }
         canvas.drawLine(126f, 1201f, 954f, 1201f, divider)
         val footer = textPaint(context, R.font.poppins_w500, 28f, Color.rgb(210, 210, 220))
+        if (it.vfsfitvnm.vimusic.Season.day in 0..14) canvas.drawText("❄  " + it.vfsfitvnm.vimusic.Season.title(), 635f, 116f, footer)
         canvas.drawText("Shared from WEST", 126f, 1250f, footer)
         if (link != null) canvas.drawText(fit(link.removePrefix("https://"), footer, 828f), 126f, 1293f, footer)
         return bitmap

@@ -63,7 +63,7 @@ fun HomeScreen(onPlaylistUrl: (String) -> Unit, onOpenPlayer: () -> Unit = {},
     val saveableStateHolder = rememberSaveableStateHolder()
 
     // Navigation is session-only: a new browsing session always starts at Home.
-    val (index, select) = remember { mutableStateOf(0) }
+    val (index, select) = rememberSaveable { mutableStateOf(0) }
     var route by remember { mutableStateOf<Route?>(null) }
     var dockHeight by remember { mutableStateOf(60.dp) }
     val showBottomDock = route == null && !isLandscape
