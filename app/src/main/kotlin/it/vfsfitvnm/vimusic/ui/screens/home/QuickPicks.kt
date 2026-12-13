@@ -621,6 +621,7 @@ private fun HomeNowPlayingShelf(onOpenPlayer: () -> Unit) {
 }
 
 @Composable
+@OptIn(androidx.compose.ui.ExperimentalComposeUiApi::class)
 private fun WestHomeActions(onSettings: () -> Unit, onInsights: () -> Unit) {
     val (palette, type) = LocalAppearance.current
     val state by AppUpdateManager.state.collectAsState()
