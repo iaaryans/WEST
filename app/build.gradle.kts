@@ -131,6 +131,7 @@ kapt {
 }
 
 dependencies {
+    implementation("com.google.android.gms:play-services-auth:20.7.0")
     if (!winterOffline) implementation("androidx.work:work-runtime-ktx:2.9.1")
     implementation("com.squareup.okhttp3:okhttp:4.10.0")
     implementation(projects.composePersist)

@@ -86,6 +86,7 @@ fun SettingsScreen(initialSection: Int = 0) {
                             0 -> Column(Modifier.verticalScroll(rememberScrollState())) {
                                 SettingsHeader("Settings")
                                 SettingsGroup("Personalization") {
+                                    CloudAccount()
                                     SettingsEntry("WEST Together", "Listen with friends in a shared session", onClick = { showTogether = true })
                                     SettingsEntry(sections[1], hints[1], onClick = { onTabChanged(2) })
                                     SettingsEntry(sections[0], hints[0], onClick = { onTabChanged(1) })
