@@ -16,8 +16,12 @@ import okhttp3.RequestBody.Companion.toRequestBody
 import org.json.JSONObject
 
 internal object WestSync {
-    private const val CLIENT = "1081724442560-e8pqlahgh7nt4qqg2mnscebbaj1cmefj.apps.googleusercontent.com"
-    private const val URL = "https://west-cloud-staging.adarshsingh9025.workers.dev/v1/library"
+    private const val PREVIEW_CLIENT = "1081724442560-e8pqlahgh7nt4qqg2mnscebbaj1cmefj.apps.googleusercontent.com"
+    private const val PREVIEW_URL = "https://west-cloud-staging.adarshsingh9025.workers.dev/v1/library"
+    private val preview get() = BuildConfig.APPLICATION_ID.endsWith(".winter2026")
+    internal val available get() = preview || (BuildConfig.WEST_CLOUD_CLIENT.isNotBlank() && BuildConfig.WEST_CLOUD_ORIGIN.isNotBlank())
+    private val CLIENT get() = if (preview) PREVIEW_CLIENT else BuildConfig.WEST_CLOUD_CLIENT
+    private val URL get() = if (preview) PREVIEW_URL else BuildConfig.WEST_CLOUD_ORIGIN + "/v1/library"
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
     private val mutex = Mutex()
     private val http = OkHttpClient.Builder().followRedirects(false)
@@ -51,11 +55,13 @@ internal object WestSync {
     }
 
     fun resume(context: Context) {
+        if (!available) return
         val id = prefs(context).getString("active",null) ?: return
         start(context.applicationContext,id)
     }
 
     fun connect(context: Context, account: GoogleSignInAccount) {
+        if (!available) return
         val id = account.id ?: return
         pause()
         LibraryProfile.select(context,id)

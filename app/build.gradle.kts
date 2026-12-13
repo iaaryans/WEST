@@ -13,6 +13,12 @@ require(westGateway.isEmpty() || Regex("https://[a-z0-9-]+\\.[a-z0-9-]+\\.worker
 // Production rooms use this exact origin. Existing legacy invitations use Render.
 val togetherV2Origin = "https://west-together-production.adarshsingh9025.workers.dev"
 
+// Production Cloud is opt-in at build time; previews retain their isolated service.
+val cloudClient = System.getenv("WEST_CLOUD_GOOGLE_CLIENT_ID").orEmpty().trim()
+val cloudOrigin = System.getenv("WEST_CLOUD_PRODUCTION_URL").orEmpty().trim().trimEnd('/')
+require(cloudClient.isEmpty() == cloudOrigin.isEmpty()) { "Configure both WEST Cloud production values or neither." }
+require(cloudClient.isEmpty() || Regex("[A-Za-z0-9_-]+\\.apps\\.googleusercontent\\.com").matches(cloudClient)) { "Invalid WEST Cloud OAuth audience" }
+require(cloudOrigin.isEmpty() || (Regex("https://[a-z0-9-]+\\.[a-z0-9-]+\\.workers\\.dev").matches(cloudOrigin) && !cloudOrigin.contains("staging") && !cloudOrigin.contains("together"))) { "Use a separate production WEST Cloud Worker origin." }
 val winterOffline = project.hasProperty("westPreview") && project.hasProperty("westOffline")
 android {
     compileSdk = 34
@@ -22,8 +28,10 @@ android {
         minSdk = 21
         targetSdk = 34
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
-        versionCode = 47
-        versionName = "0.5.31"
+        versionCode = 48
+        versionName = "0.5.32"
+        buildConfigField("String", "WEST_CLOUD_CLIENT", "\"$cloudClient\"")
+        buildConfigField("String", "WEST_CLOUD_ORIGIN", "\"$cloudOrigin\"")
         buildConfigField("String", "WEST_TOGETHER_V2_URL", "\"$togetherV2Origin\"")
         buildConfigField("String", "WEST_GATEWAY_URL", "\"$westGateway\"")
     }

@@ -661,7 +661,7 @@ private fun WestHomeActions(onSettings: () -> Unit, onInsights: () -> Unit) {
                 .widthIn(max = 420.dp).fillMaxWidth().clip(panelShape)
                 .background(Brush.verticalGradient(listOf(palette.background1, palette.background2)))
                 .border(1.dp, palette.text.copy(alpha = .12f), panelShape).padding(horizontal = 18.dp, vertical = 14.dp)) {
-                BasicText("Switch account", style = type.l.semiBold, modifier = Modifier.padding(bottom = 8.dp))
+                BasicText("Your account", style = type.l.semiBold, modifier = Modifier.padding(bottom = 8.dp))
                 Row(Modifier.fillMaxWidth().heightIn(min = 60.dp),
                     verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                     Box(Modifier.size(38.dp).clip(androidx.compose.foundation.shape.CircleShape)
@@ -674,18 +674,21 @@ private fun WestHomeActions(onSettings: () -> Unit, onInsights: () -> Unit) {
                     }
                     Column(Modifier.weight(1f)) {
                         BasicText(name, style = type.s.semiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                        BasicText(profile?.email ?: "Guest", style = type.xs.secondary, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        BasicText(profile?.email ?: "Listening without an account", style = type.xs.secondary, maxLines = 1, overflow = TextOverflow.Ellipsis)
                     }
                     if (connected) Image(painterResource(R.drawable.checkmark), "Active account",
                         Modifier.size(19.dp), colorFilter = androidx.compose.ui.graphics.ColorFilter.tint(palette.accent))
                 }
                 Spacer(Modifier.height(8.dp))
-                if (it.vfsfitvnm.vimusic.BuildConfig.APPLICATION_ID.endsWith(".winter2026")) {
+                if (WestSync.available) {
                     AccountMenuRow(if (connected) "Add or switch account" else "Continue with Google", R.drawable.add) {
                         open = false
                         if (connected) WestSync.client(context).signOut().addOnSuccessListener { login() }
                         else login()
                     }
+                }
+                if (!WestSync.available) {
+                    BasicText("WEST Cloud is not available in this build. Your library stays on this device.", style = type.xs.secondary, modifier = Modifier.padding(vertical = 8.dp))
                 }
                 AccountMenuRow("Listening Insights", R.drawable.west_insights) { open = false; onInsights() }
                 AccountMenuRow("Settings", R.drawable.gear) { open = false; onSettings() }

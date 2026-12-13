@@ -1,0 +1,4 @@
+Corrected guest account menu and account settings visibility.
+Prepared production-specific WEST Cloud configuration without using staging services.
+Added library synchronization disclosure and first-login favourite protection.
+Cloud activation requires verified production configuration.

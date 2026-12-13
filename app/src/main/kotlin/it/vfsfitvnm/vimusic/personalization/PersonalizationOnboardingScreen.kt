@@ -130,7 +130,7 @@ internal fun PersonalizationOnboardingScreen(onFinished: () -> Unit) {
             Box(Modifier.fillMaxWidth().clip(CircleShape).background(Color.White).clickable {
                 if (signIn) login() else {
                     prefs.edit().putString("west.name",name.trim()).apply()
-                    if (it.vfsfitvnm.vimusic.BuildConfig.APPLICATION_ID.endsWith(".winter2026") &&
+                    if (it.vfsfitvnm.vimusic.WestSync.available &&
                         !it.vfsfitvnm.vimusic.WestSync.connected) signIn=true else stage=1
                 }
             }.padding(17.dp),contentAlignment=Alignment.Center) {

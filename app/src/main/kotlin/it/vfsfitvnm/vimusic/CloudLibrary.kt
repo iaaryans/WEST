@@ -8,6 +8,9 @@ import org.json.JSONObject
 import java.util.UUID
 
 internal object CloudLibrary {
+    internal fun initialLocalFavourite(kind: String, previous: Long, hasLocal: Boolean, hasRemote: Boolean, hasBaseline: Boolean): Boolean =
+        kind == "favourite" && previous == 0L && hasLocal && !hasRemote && !hasBaseline
+
     private fun hash(value: String) = UUID.nameUUIDFromBytes(value.toByteArray()).toString()
     internal fun songs(db: SupportSQLiteDatabase, playlist: Long? = null): JSONArray {
         val sql = "SELECT s.id,s.title,s.artistsText,s.durationText,s.thumbnailUrl FROM Song s " +
@@ -92,7 +95,8 @@ internal object CloudLibrary {
             var synced = here
             var version = revision
             if (here.toString() != there.toString()) {
-                if (previous == revision && changed) {
+                if ((previous == revision && changed) ||
+                    initialLocalFavourite(kind, previous, here != null, there != null, prefs.contains("hash:$key"))) {
                     val update = JSONObject().put("kind",kind).put("record_id",id)
                         .put("revision",revision).put("operation",hash("$key/$revision/$fingerprint"))
                         .put("payload",here ?: JSONObject.NULL)

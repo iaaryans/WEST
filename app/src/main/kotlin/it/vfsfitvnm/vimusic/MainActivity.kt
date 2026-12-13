@@ -508,7 +508,7 @@ class MainActivity : ComponentActivity(), PersistMapOwner {
         super.onResume()
         it.vfsfitvnm.vimusic.ui.screens.search.SearchPlays.prune(preferences)
         Season.foreground=true
-        if (BuildConfig.APPLICATION_ID.endsWith(".winter2026")) WestSync.resume(this)
+        if (WestSync.available) WestSync.resume(this)
         AppUpdateManager.maybeResumeInstall(this)
         updatePollJob?.cancel()
         updatePollJob = lifecycleScope.launch {

@@ -125,8 +125,7 @@ private fun SettingsOverview(sections: List<String>, hints: List<String>, naviga
     else null
     var query by rememberSaveable { mutableStateOf("") }
     fun matches(vararg text: String) = query.isBlank() || text.any { it.contains(query.trim(), ignoreCase = true) }
-    val accountsVisible = BuildConfig.APPLICATION_ID.endsWith(".winter2026") &&
-        matches("Account & integrations Google profile login sign in switch sign out", account?.email.orEmpty())
+    val accountsVisible = matches("Account & integrations Google profile login sign in switch sign out", account?.email.orEmpty())
     val togetherVisible = matches("WEST Together", "Listen with friends in a shared session")
     val audio = matches(sections[0], hints[0], "Audio quality, current audio stream, codec, sample rate, bitrate, equalizer, volume, Dolby Atmos, playback, queue")
     val storage = matches(sections[2], hints[2], "Downloads, cache, backup, export, restore")
@@ -162,7 +161,7 @@ private fun SettingsOverview(sections: List<String>, hints: List<String>, naviga
         }
         if (accountsVisible || togetherVisible) SettingsGroup("") {
             if (accountsVisible) SettingsEntry("Account & integrations",
-                account?.email ?: "Google sign-in and WEST Cloud", onClick = { navigate(9) })
+                account?.email ?: if (WestSync.available) "Google sign-in and WEST Cloud" else "Local library · Cloud unavailable", onClick = { navigate(9) })
             if (togetherVisible) SettingsEntry("WEST Together", "Listen with friends in a shared session", onClick = together)
         }
         if (audio) SettingsGroup("Audio & playback") {

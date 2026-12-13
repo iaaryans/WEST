@@ -22,12 +22,27 @@ internal fun rememberWestLogin(onSuccess: () -> Unit = {}): () -> Unit {
             Toast.makeText(context,"Google sign-in unavailable. Please retry.",Toast.LENGTH_SHORT).show()
         }
     }
-    return { launcher.launch(WestSync.client(context).signInIntent) }
+    return {
+        if (!WestSync.available) {
+            Toast.makeText(context, "WEST Cloud is not available in this build.", Toast.LENGTH_SHORT).show()
+        } else {
+            android.app.AlertDialog.Builder(context)
+                .setTitle("Connect to WEST Cloud")
+                .setMessage("Your selected account will sync playlists, favourites and song metadata with WEST Cloud. Listening history, downloads and settings remain local. Continue only with your own Google account.")
+                .setNegativeButton("Cancel", null)
+                .setPositiveButton("Continue") { _, _ -> launcher.launch(WestSync.client(context).signInIntent) }
+                .show()
+        }
+    }
 }
 
 @Composable
 internal fun CloudAccount() {
-    if (!BuildConfig.APPLICATION_ID.endsWith(".winter2026")) return
+    if (!WestSync.available) {
+        SettingsEntry("Guest", "Your library remains on this device")
+        SettingsEntry("WEST Cloud", "Not available in this build. Local listening is unaffected.")
+        return
+    }
     val context = LocalContext.current
     var expanded by rememberSaveable { mutableStateOf(false) }
     val login = rememberWestLogin()
