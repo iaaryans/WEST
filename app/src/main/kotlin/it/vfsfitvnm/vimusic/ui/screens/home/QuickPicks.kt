@@ -14,6 +14,9 @@ import it.vfsfitvnm.vimusic.updater.UpdateUiState
 import androidx.compose.animation.ExperimentalAnimationApi
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.Image
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import it.vfsfitvnm.vimusic.ui.screens.settings.westSyncNotice
 import androidx.compose.foundation.background
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.clickable
@@ -660,7 +663,7 @@ private fun WestHomeActions(onSettings: () -> Unit, onInsights: () -> Unit) {
             Column(Modifier.align(Alignment.TopCenter).padding(top = 25.dp, start = 18.dp, end = 18.dp)
                 .widthIn(max = 420.dp).fillMaxWidth().clip(panelShape)
                 .background(Brush.verticalGradient(listOf(palette.background1, palette.background2)))
-                .border(1.dp, palette.text.copy(alpha = .12f), panelShape).padding(horizontal = 18.dp, vertical = 14.dp)) {
+                .border(1.dp, palette.text.copy(alpha = .12f), panelShape).verticalScroll(rememberScrollState()).padding(horizontal = 18.dp, vertical = 14.dp)) {
                 BasicText("Your account", style = type.l.semiBold, modifier = Modifier.padding(bottom = 8.dp))
                 Row(Modifier.fillMaxWidth().heightIn(min = 60.dp),
                     verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -686,6 +689,7 @@ private fun WestHomeActions(onSettings: () -> Unit, onInsights: () -> Unit) {
                         if (connected) WestSync.client(context).signOut().addOnSuccessListener { login() }
                         else login()
                     }
+                    BasicText(westSyncNotice, style = type.xs.secondary, modifier = Modifier.padding(vertical = 6.dp))
                 }
                 if (!WestSync.available) {
                     BasicText("WEST Cloud is not available in this build. Your library stays on this device.", style = type.xs.secondary, modifier = Modifier.padding(vertical = 8.dp))
