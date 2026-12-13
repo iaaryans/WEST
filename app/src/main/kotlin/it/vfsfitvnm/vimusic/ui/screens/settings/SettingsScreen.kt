@@ -163,8 +163,8 @@ private fun SettingsOverview(sections: List<String>, hints: List<String>, naviga
         if (accountsVisible && WestSync.available && !WestSync.connected) {
             SettingsGroup("WEST account") {
                 SettingsEntry("Continue with Google",
-                    if (BuildConfig.APPLICATION_ID.endsWith(".winter2026")) "WEST TEST · Test cloud storage" else "Connect your library to WEST Cloud",
-                    onClick = login)
+                    "Sync your music library", onClick = login)
+                SettingsDescription(westSyncNotice)
             }
         }
         if (accountsVisible || togetherVisible) SettingsGroup("") {
