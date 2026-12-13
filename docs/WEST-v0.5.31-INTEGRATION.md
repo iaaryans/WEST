@@ -6,7 +6,7 @@ The development branch builds WEST v0.5.31, version code 47.
 - Settings has section search and an account page. The Home profile menu opens near the top. Sign-out is available in Account settings.
 - Onboarding covers languages, artists, moods, and optional songs.
 - Search shows songs played from Search for 48 hours. Search pinning is removed. Navigation no longer resets merely because WEST returns from the background.
-- Playlist sharing supports WEST links and a portable file fallback. Together supports branded HTTPS invitations.
+- Playlist sharing sends a short WEST link when publishing succeeds and a portable file otherwise. Previously shared compressed links remain importable. Together supports branded HTTPS invitations.
 - Persistent Queue checkpoints the playing position and shuffle setting. Playback settings display available stream format metadata.
 - The test package supports Google sign-in and automatic playlist and favourite sync with WEST Cloud staging. Account settings shows sync status, last successful sync and a reconnect action when necessary. Existing Drive access can support an additional backup.
 

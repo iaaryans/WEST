@@ -8,6 +8,23 @@ class PlaylistShareTextTest {
     private fun song(id: String, title: String, artist: String? = null, artwork: String? = null) =
         Song(id = id, title = title, artistsText = artist, durationText = "3:20", thumbnailUrl = artwork)
 
+    @Test fun keepsPublishedShortLink() {
+        val link = "https://westapp.netlify.app/p/AbCdEf1234_-5678"
+        assertEquals(link, shortLinkOrAttachment("portable playlist", publish = { link }))
+    }
+
+    @Test fun usesAttachmentWhenShortLinkIsUnavailable() {
+        val data = encodePlaylist("Mix", listOf(song("abcdefghijk", "First")))
+        val result = shortLinkOrAttachment(data, publish = { throw java.io.IOException("Offline") })
+        assertNull(result)
+        assertEquals("Mix", decodePlaylist(data).name)
+    }
+
+    @Test(expected = kotlinx.coroutines.CancellationException::class)
+    fun cancellationDoesNotOpenAttachmentShareSheet() {
+        shortLinkOrAttachment("portable playlist", publish = { throw kotlinx.coroutines.CancellationException() })
+    }
+
     @Test fun preservesPlaylistNameAndTrackOrder() {
         val songs = listOf(song("abcdefghijk", "First", "Artist A"),
             song("ABCDEFGHIJK", "Second", "Artist B"))
