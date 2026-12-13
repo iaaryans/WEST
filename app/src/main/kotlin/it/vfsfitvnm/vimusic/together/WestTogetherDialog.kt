@@ -210,10 +210,10 @@ fun WestTogetherDialog(inviteServer: String? = null, inviteCode: String? = null,
                             }
                         }
                         TogetherAction("Invite friends", primary = true) {
-                            val link = if (room.server == WestTogether.DEFAULT_SERVER) "${room.server}/invite/${room.code}"
-                                else "west://party/${room.code}?server=${android.net.Uri.encode(room.server)}"
+                            val link = "https://westapp.netlify.app/join/" +
+                                (if (room.server == WestTogether.DEFAULT_SERVER) "legacy/" else "") + room.code
                             val prefix = if (room.server == WestTogether.DEFAULT_SERVER && WestTogether.v2Origin.isNotEmpty()) "LEGACY-" else ""
-                            val text = "Join my WEST Together session!\n$link\nRoom: $prefix${room.code}"
+                            val text = "🎧 Join me on WEST Together!\nListen together, in sync.\n\nRoom code: $prefix${room.code}\n$link"
                             context.startActivity(Intent.createChooser(Intent(Intent.ACTION_SEND)
                                 .setType("text/plain").putExtra(Intent.EXTRA_TEXT, text), "Invite friends"))
                         }
@@ -481,7 +481,7 @@ private fun togetherStatus(status: String): String = when {
 }
 
 private val roomInvite = Regex(
-    """(?:https://west-together\.onrender\.com/invite/|west://party/)([a-z0-9]{6})(?=[/?#\s]|$)""",
+    """(?:https://west-together\.onrender\.com/invite/|https://westapp\.netlify\.app/join/(?:legacy/)?|west://party/)([a-z0-9]{6})(?=[/?#\s]|$)""",
     RegexOption.IGNORE_CASE
 )
 
@@ -490,6 +490,8 @@ private fun togetherInviteAuthority(input: String, inviteServer: String?, defaul
     val v2 = WestTogether.v2Origin
     if (input.trim().startsWith("LEGACY-", ignoreCase = true) || input.contains("$legacy/invite/", ignoreCase = true)) return legacy
     val deepLink = roomInvite.find(input)?.value
+    if (deepLink?.startsWith("https://westapp.netlify.app/join/legacy/", ignoreCase = true) == true) return legacy
+    if (deepLink?.startsWith("https://westapp.netlify.app/join/", ignoreCase = true) == true) return v2
     if (deepLink != null && deepLink.startsWith("west://", ignoreCase = true)) {
         val full = input.substring(input.indexOf(deepLink)).takeWhile { !it.isWhitespace() }
         val requested = runCatching { android.net.Uri.parse(full).getQueryParameter("server") }.getOrNull()

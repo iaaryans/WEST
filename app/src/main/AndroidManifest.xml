@@ -66,6 +66,7 @@
                 <category android:name="android.intent.category.BROWSABLE" />
                 <data android:scheme="https" android:host="westapp.netlify.app" android:path="/" />
                 <data android:scheme="https" android:host="westapp.netlify.app" android:pathPrefix="/p/" />
+                <data android:scheme="https" android:host="westapp.netlify.app" android:pathPrefix="/join/" />
             </intent-filter>
 
             <intent-filter>

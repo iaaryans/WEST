@@ -1,7 +1,7 @@
 set -eu
 pkg=it.vfsfitvnm.vimusic.winter2026
 mkdir -p winter-check
-adb install WEST-Winter-Wonderland-2026-TEST.apk
+adb install WEST-v0.5.31-INTERIM-TEST.apk
 adb shell am start -W -n "$pkg/it.vfsfitvnm.vimusic.MainActivity"
 sleep 6
 adb shell uiautomator dump /sdcard/ui.xml

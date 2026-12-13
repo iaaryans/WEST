@@ -46,7 +46,6 @@ import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.key
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -143,13 +142,9 @@ class MainActivity : ComponentActivity(), PersistMapOwner {
 
     override lateinit var persistMap: PersistMap
     private var updatePollJob: Job? = null
-    private var browseSession by mutableStateOf(0)
-    private var hasStartedBrowsingSession = false
 
     override fun onStart() {
         super.onStart()
-        if (hasStartedBrowsingSession) browseSession++
-        hasStartedBrowsingSession = true
         bindService(intent<PlayerService>(), serviceConnection, Context.BIND_AUTO_CREATE)
     }
 
@@ -445,15 +440,13 @@ class MainActivity : ComponentActivity(), PersistMapOwner {
                                 }
                             )
                     ) {
-                        key(browseSession) {
-                            HomeScreen(
-                                onPlaylistUrl = { url ->
-                                    onNewIntent(Intent.parseUri(url, 0))
-                                },
-                                onOpenPlayer = playerBottomSheetState::expandSoft,
-                                onBrowseDockLift = { browseDockLift = it }
-                            )
-                        }
+                        HomeScreen(
+                            onPlaylistUrl = { url ->
+                                onNewIntent(Intent.parseUri(url, 0))
+                            },
+                            onOpenPlayer = playerBottomSheetState::expandSoft,
+                            onBrowseDockLift = { browseDockLift = it }
+                        )
                     }
 
                     Player(
@@ -538,6 +531,17 @@ class MainActivity : ComponentActivity(), PersistMapOwner {
 
         intent.data = null
         this.intent = null
+        if (uri.scheme == "https" && uri.host == "westapp.netlify.app" && uri.pathSegments.firstOrNull() == "join") {
+            val segments = uri.pathSegments
+            val legacy = segments.size == 3 && segments[1] == "legacy"
+            val code = segments.lastOrNull().orEmpty().uppercase(java.util.Locale.ROOT)
+            val server = if (legacy) it.vfsfitvnm.vimusic.together.WestTogether.DEFAULT_SERVER else it.vfsfitvnm.vimusic.together.WestTogether.v2Origin
+            if ((segments.size == 2 || legacy) && server.isNotEmpty() &&
+                code.matches(if (legacy) Regex("[A-Z0-9]{6}") else Regex("[A-HJ-NP-Z2-9]{6}"))) {
+                togetherInvite = server to code
+            }
+            return
+        }
         if (uri.scheme == "west" && uri.host == "party") {
             val code = uri.lastPathSegment.orEmpty()
             val server = uri.getQueryParameter("server").orEmpty()

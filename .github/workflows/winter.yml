@@ -1,7 +1,7 @@
 name: Winter preview
 on:
   push:
-    branches: [west-winter-wonderland-2026]
+    branches: [west-winter-wonderland-2026, west-v0.5.31-winter-wonderland]
 permissions:
   contents: read
 
@@ -29,13 +29,15 @@ jobs:
       - run: |
           sdkmanager 'platforms;android-34' 'build-tools;34.0.0'
           bash gradlew --no-daemon -PwestPreview :app:assembleDebug
-          cp "$(find app/build/outputs/apk/debug -name '*.apk' | head -1)" WEST-Winter-Wonderland-2026-TEST.apk
-          "$ANDROID_HOME/build-tools/34.0.0/apksigner" verify WEST-Winter-Wonderland-2026-TEST.apk
+          cp "$(find app/build/outputs/apk/debug -name '*.apk' | head -1)" WEST-v0.5.31-INTERIM-TEST.apk
+          "$ANDROID_HOME/build-tools/34.0.0/apksigner" verify WEST-v0.5.31-INTERIM-TEST.apk
+          "$ANDROID_HOME/build-tools/34.0.0/zipalign" -c -v 4 WEST-v0.5.31-INTERIM-TEST.apk
+          "$ANDROID_HOME/build-tools/34.0.0/aapt" dump badging WEST-v0.5.31-INTERIM-TEST.apk | head -5
           stat -c %s WEST*.apk
           sha256sum WEST*.apk | tee SHA256.txt
       - uses: actions/upload-artifact@v4
         with:
-          name: WEST-Winter-TEST
+          name: WEST-Winter-INTERIM-TEST
           path: |
             WEST*.apk
             SHA256.txt
