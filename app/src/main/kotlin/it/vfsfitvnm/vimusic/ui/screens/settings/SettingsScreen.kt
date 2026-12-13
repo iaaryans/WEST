@@ -159,6 +159,14 @@ private fun SettingsOverview(sections: List<String>, hints: List<String>, naviga
             }
             Spacer(Modifier.height(14.dp))
         }
+        val login = rememberWestLogin()
+        if (accountsVisible && WestSync.available && !WestSync.connected) {
+            SettingsGroup("WEST account") {
+                SettingsEntry("Continue with Google",
+                    if (BuildConfig.APPLICATION_ID.endsWith(".winter2026")) "WEST TEST · Test cloud storage" else "Connect your library to WEST Cloud",
+                    onClick = login)
+            }
+        }
         if (accountsVisible || togetherVisible) SettingsGroup("") {
             if (accountsVisible) SettingsEntry("Account & integrations",
                 account?.email ?: if (WestSync.available) "Google sign-in and WEST Cloud" else "Local library · Cloud unavailable", onClick = { navigate(9) })
