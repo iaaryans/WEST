@@ -2,6 +2,7 @@ name: WEST Signed APK Artifact
 on:
   push:
     branches: [release/v0.5.32-insights]
+    paths-ignore: ['cloudflare/**', 'PRIVACY.md', '.github/workflows/signed-apk-artifact.yml']
   workflow_dispatch:
 permissions:
   contents: read
@@ -77,4 +78,3 @@ jobs:
           path: dist/
           if-no-files-found: error
           retention-days: 14
-

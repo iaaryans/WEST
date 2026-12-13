@@ -1,10 +1,18 @@
 # WEST Privacy Notice
 
-Updated 2 December 2026 — WEST v0.5.29. This describes the inspected application and repository service design; third-party providers have separate policies and operational retention settings.
+Updated 14 December 2026 — WEST v0.5.32 RC3. This describes the inspected application and repository service design; third-party providers have separate policies and operational retention settings.
 
 ## Local data
 
-WEST stores playlists, favorites, listening history, listening statistics, preferences, queue and caches in app-private storage. On-device recommendation ranking uses local preference and listening signals. Normal listening does not require a WEST account. Backups and exports are user-initiated; files you export or share may persist outside WEST. Clearing app data/uninstalling removes local app data, not previously exported files or server-side copies.
+WEST stores playlists, favorites, listening history, listening statistics, preferences, queue and caches in app-private storage. On-device recommendation ranking uses local preference and listening signals. Normal listening does not require a WEST account. Manual exports are user-initiated. Connected accounts with existing Drive permission may also back up automatically. Files you export or share may persist outside WEST. Clearing app data/uninstalling removes local app data, not previously exported files or server-side copies.
+
+## WEST Cloud and Insights
+
+Google sign-in links a Google account identifier to a WEST Cloud account. WEST verifies the Google ID token and syncs playlists, favourites and song metadata using a Cloudflare Worker and D1. Guest listening does not require sign-in.
+
+In Settings → Account & integrations, **Sync listening history & Insights** is off by default for each account on each device. Enabling it merges existing and future recorded sessions, including song details, artist and album credits, timestamps, listening duration and play-count decisions. Selected moods and genres also sync. Other devices using the same account can restore these data when they enable the switch. Charts, streaks and Wrapped are calculated locally. Audio files are not included.
+
+Turning sync off stops new exchanges after any request already in flight. Local plays recorded while sync is off are eligible when it is enabled again. Turning it off, signing out, or uninstalling does not delete the cloud copy. Use Settings → Privacy & history → Incognito listening to exclude private plays from Insights and pause Insights transfers. This does not hide streaming requests from music providers or prevent explicit playlist and favourite updates.
 
 ## Network features
 
