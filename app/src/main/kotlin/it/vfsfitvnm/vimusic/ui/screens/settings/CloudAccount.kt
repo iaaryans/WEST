@@ -10,6 +10,12 @@ import com.google.android.gms.auth.api.signin.GoogleSignIn
 import it.vfsfitvnm.vimusic.BuildConfig
 import it.vfsfitvnm.vimusic.WestSync
 
+internal val westSyncNotice: String
+    get() {
+        val cloud = if (BuildConfig.APPLICATION_ID.endsWith(".winter2026")) "WEST Test Cloud" else "WEST Cloud"
+        return "Signing in syncs playlists, favourites and song details with $cloud. History, downloads and settings stay on this device."
+    }
+
 @Composable
 internal fun rememberWestLogin(onSuccess: () -> Unit = {}): () -> Unit {
     val context = LocalContext.current
@@ -34,12 +40,7 @@ internal fun rememberWestLogin(onSuccess: () -> Unit = {}): () -> Unit {
         if (!WestSync.available) {
             Toast.makeText(context, "WEST Cloud is not available in this build.", Toast.LENGTH_SHORT).show()
         } else {
-            android.app.AlertDialog.Builder(context)
-                .setTitle(if (BuildConfig.APPLICATION_ID.endsWith(".winter2026")) "Connect to WEST TEST cloud" else "Connect to WEST Cloud")
-                .setMessage("Your selected account will sync playlists, favourites and song metadata with WEST Cloud. Listening history, downloads and settings remain local. Continue only with your own Google account.")
-                .setNegativeButton("Cancel", null)
-                .setPositiveButton("Continue") { _, _ -> launcher.launch(WestSync.client(context).signInIntent) }
-                .show()
+            launcher.launch(WestSync.client(context).signInIntent)
         }
     }
 }
@@ -58,6 +59,7 @@ internal fun CloudAccount() {
     SettingsEntry(signed?.displayName ?: "WEST account",
         signed?.email ?: "Continue with Google",
         onClick = { if (WestSync.connected) expanded = !expanded else login() })
+    if (!WestSync.connected || expanded) SettingsDescription(westSyncNotice)
     if (!expanded || !WestSync.connected) return
     val lastSync = WestSync.lastSync.takeIf { it > 0 }?.let {
         java.text.DateFormat.getDateTimeInstance().format(java.util.Date(it))
