@@ -43,6 +43,8 @@ jobs:
           KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
           KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
           KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
+          WEST_CLOUD_GOOGLE_CLIENT_ID: "1081724442560-e8pqlahgh7nt4qqg2mnscebbaj1cmefj.apps.googleusercontent.com"
+          WEST_CLOUD_PRODUCTION_URL: "https://west-cloud-production.adarshsingh9025.workers.dev"
           WEST_GATEWAY_URL: ${{ vars.WEST_GATEWAY_URL }}
         run: ./gradlew --no-daemon --stacktrace :app:assembleRelease
       - name: Verify signed release
@@ -65,6 +67,7 @@ jobs:
           test "$version" = "0.5.32"
           grep -q "versionCode='48'" dist/APK_BADGING.txt
           "$ANDROID_HOME/build-tools/34.0.0/apksigner" verify --print-certs "$apk" > dist/CERT.txt
+          grep -q 'SHA-256 digest: 2add9f05fba966e21b3d47742b8185289c16f8b7cc24a8827078425d04051fba' dist/CERT.txt
           cp "$apk" "dist/WEST-v${version}-release.apk"
           (cd dist && sha256sum "WEST-v${version}-release.apk" > SHA256SUMS.txt && sha256sum -c SHA256SUMS.txt)
       - name: Upload signed APK
