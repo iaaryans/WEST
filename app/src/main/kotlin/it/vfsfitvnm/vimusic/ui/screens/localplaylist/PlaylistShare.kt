@@ -90,13 +90,14 @@ internal fun decodePlaylist(json: String): PortablePlaylist {
 }
 
 private const val MAX_SHARE_LINK = 6000
+private val canonicalShareLink = Regex("https://westapp\\.netlify\\.app/p/[A-Za-z0-9_-]{16}")
 
 internal fun shortLinkOrAttachment(
     content: String,
     publish: (String) -> String = ::publishPlaylistLink,
     onFailure: (Exception) -> Unit = {}
 ): String? = try {
-    publish(content)
+    publish(content).also { require(canonicalShareLink.matches(it)) { "Invalid short playlist link" } }
 } catch (error: CancellationException) {
     throw error
 } catch (error: Exception) {

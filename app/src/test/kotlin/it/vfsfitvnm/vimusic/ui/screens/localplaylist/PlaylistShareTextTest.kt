@@ -13,6 +13,20 @@ class PlaylistShareTextTest {
         assertEquals(link, shortLinkOrAttachment("portable playlist", publish = { link }))
     }
 
+    @Test fun rejectsLegacyOrUnexpectedPublishedUrls() {
+        val invalidLinks = listOf(
+            "https://westapp.netlify.app/#playlist=" + "A".repeat(500),
+            "https://example.com/p/AbCdEf1234_-5678",
+            "https://westapp.netlify.app/p/AbCdEf1234_-5678?unexpected=1",
+            "https://westapp.netlify.app/p/short"
+        )
+        invalidLinks.forEach { url ->
+            var failures = 0
+            assertNull(shortLinkOrAttachment("portable playlist", publish = { url }, onFailure = { failures++ }))
+            assertEquals(1, failures)
+        }
+    }
+
     @Test fun usesAttachmentWhenShortLinkIsUnavailable() {
         val data = encodePlaylist("Mix", listOf(song("abcdefghijk", "First")))
         val result = shortLinkOrAttachment(data, publish = { throw java.io.IOException("Offline") })
