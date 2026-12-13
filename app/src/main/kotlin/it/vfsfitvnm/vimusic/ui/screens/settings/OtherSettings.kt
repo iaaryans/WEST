@@ -193,6 +193,7 @@ fun PrivacySettings() {
         SettingsHeader("Privacy & history")
         var privateListening by rememberPreference(it.vfsfitvnm.vimusic.InsightsSync.PRIVATE, false)
         SettingsGroup("Listening history") {
+            InsightsPrivacySwitch()
             SwitchSettingEntry("Incognito listening", "Exclude private plays from Insights and pause history sync.",
                 privateListening, { privateListening = it })
         }

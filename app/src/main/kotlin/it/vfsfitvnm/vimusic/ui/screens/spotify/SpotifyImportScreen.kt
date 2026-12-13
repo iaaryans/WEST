@@ -1,6 +1,8 @@
 package it.vfsfitvnm.vimusic.ui.screens.spotify
 
 import it.vfsfitvnm.vimusic.spotify.SpotifyMatch
+import it.vfsfitvnm.vimusic.spotify.SpotifyAccount
+import it.vfsfitvnm.vimusic.spotify.SpotifyCollection
 import it.vfsfitvnm.compose.persist.persist
 import androidx.compose.animation.ExperimentalAnimationApi
 import androidx.compose.foundation.ExperimentalFoundationApi
@@ -79,18 +81,8 @@ import kotlinx.coroutines.withContext
 
 val spotifyImportRoute = Route0("spotifyImportRoute")
 
-/**
- * Paste a Spotify playlist link, match its songs on YouTube Music and keep
- * the result as a local playlist. Adapted from the playlist-import dialog,
- * restyled as a screen to fit how WEST navigates.
- *
- * Only public playlists can be read (no Spotify account is involved, by
- * design), every track is matched by the ported TrackMatcher before it is
- * considered found, and the songs that matched nothing are listed at the end
- * instead of being dropped without a word. Cancelling — with the button or
- * by leaving the screen — stops the import; nothing is half-written, because
- * the playlist is only inserted once every track has been matched.
- */
+/** Public links and read-only account imports share the same matching pipeline.
+ * Account imports always stop for review before saving to the active library. */
 @ExperimentalFoundationApi
 @ExperimentalAnimationApi
 @Composable
@@ -99,13 +91,16 @@ fun SpotifyImportScreen(
 ) {
     val (colorPalette, typography) = LocalAppearance.current
     val scope = rememberCoroutineScope()
-    val preferences = androidx.compose.ui.platform.LocalContext.current.getSharedPreferences("spotify_versions", 0)
+    val preferences = androidx.compose.ui.platform.LocalContext.current.getSharedPreferences("spotify_versions" + it.vfsfitvnm.vimusic.LibraryProfile.suffix, 0)
     fun versionKey(track: SpotifyImportTrack, language: String?): String =
         org.json.JSONArray(listOf(track.artist.trim().lowercase(java.util.Locale.ROOT),
             track.title.trim().lowercase(java.util.Locale.ROOT), language.orEmpty().trim().lowercase(java.util.Locale.ROOT))).toString()
     var rememberVersion by rememberSaveable { mutableStateOf(true) }
 
     val clipboard = LocalClipboardManager.current
+    val context = androidx.compose.ui.platform.LocalContext.current
+    var likedImport by persist("spotify/liked", false)
+    var collectionPage by rememberSaveable { mutableStateOf(0) }
 
     var link by rememberSaveable { mutableStateOf("") }
     var selectedLanguage by rememberSaveable { mutableStateOf("No Preference") }
@@ -129,6 +124,15 @@ fun SpotifyImportScreen(
                 Database.internal.runInTransaction(
                     Callable {
                         val id1 = Database.insert(Playlist(name = draftName))
+                        if (likedImport) {
+                            val now = System.currentTimeMillis()
+                            songs.forEachIndexed { index, song ->
+                                Database.insert(song.asMediaItem)
+                                Database.internal.openHelper.writableDatabase.execSQL(
+                                    "UPDATE Song SET likedAt=? WHERE id=? AND likedAt IS NULL",
+                                    arrayOf<Any>(now - index, song.key))
+                            }
+                        }
                         songs
                             .map { it.asMediaItem }
                             .onEach(Database::insert)
@@ -172,9 +176,9 @@ fun SpotifyImportScreen(
         }
     }
 
-    fun start() {
+    fun start(source: SpotifyCollection? = null) {
         val id = SpotifyImporter.extractPlaylistId(link)
-        if (id == null) {
+        if (source == null && id == null) {
             status = "Not a valid Spotify playlist link"
             failed = true
             return
@@ -191,7 +195,10 @@ fun SpotifyImportScreen(
             progressTotal = 0
             status = "Fetching playlist…"
             try {
-                val (name, tracks) = SpotifyImporter.fetchPlaylistTracks(id)
+                val (name, tracks) = if (source == null) SpotifyImporter.fetchPlaylistTracks(requireNotNull(id))
+                    else source.name to SpotifyAccount.tracks(source)
+                likedImport = source?.liked == true
+                require(tracks.isNotEmpty()) { "No importable songs in this selection." }
                 draftName = name
                 draftLanguage = effectiveLanguage
                 val rows = SpotifyImporter.resolveToSongs(tracks, effectiveLanguage, { preferences.getString(versionKey(it, effectiveLanguage), null) }) { done, total ->
@@ -202,7 +209,7 @@ fun SpotifyImportScreen(
                 require(rows.isNotEmpty()) { "This playlist has no readable tracks" }
                 draft = rows
                 status = null
-                if (rows.all { it.selected != null }) finish(rows)
+                if (source == null && rows.all { it.selected != null }) finish(rows)
             } catch (e: CancellationException) {
                 status = null
                 throw e
@@ -255,7 +262,7 @@ fun SpotifyImportScreen(
                                     "WEST", Modifier.width(110.dp).height(44.dp), contentScale = ContentScale.Fit)
                             }
                             BasicText("Bring your playlists over", style = typography.m.semiBold)
-                            BasicText("Paste a public playlist link. WEST matches tracks on YouTube Music.",
+                            BasicText("Choose your music to find matching tracks in WEST.",
                                 style = typography.xs.secondary.copy(textAlign = androidx.compose.ui.text.style.TextAlign.Center))
                         }
                     }
@@ -277,6 +284,8 @@ fun SpotifyImportScreen(
                     } else if (draft != null) {
                         val rows = draft.orEmpty()
                         val pending = rows.indices.filter { rows[it].selected == null && !rows[it].skipped }
+                        BasicText(draftName, style = typography.s.semiBold)
+                        if (likedImport) BasicText("Selected songs will be added to Favourites and a Liked Songs playlist.", style = typography.xs.secondary)
                         BasicText("Review matches", style = typography.m.semiBold)
                         BasicText("${rows.count { it.selected != null }} of ${rows.size} selected", style = typography.xs.secondary)
                         val index = pending.firstOrNull()
@@ -314,6 +323,42 @@ fun SpotifyImportScreen(
                         if (resetChoices) it.vfsfitvnm.vimusic.ui.components.themed.ConfirmationDialog(
                             text = "Forget all saved song versions?", confirmText = "Reset",
                             onDismiss = { resetChoices = false }, onConfirm = { preferences.edit().clear().apply(); resetChoices = false })
+                        if (SpotifyAccount.configured) {
+                            Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(18.dp))
+                                .background(colorPalette.detailSurface).padding(14.dp),
+                                verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                val choices = SpotifyAccount.collections
+                                BasicText("Spotify account", style = typography.s.semiBold)
+                                if (choices.isEmpty()) {
+                                    BasicText("Read your own playlists and Liked Songs for this session. Only selected track searches go to the music catalogue.", style = typography.xs.secondary)
+                                    SecondaryTextButton(if (SpotifyAccount.busy) "Connecting…" else "Connect Spotify",
+                                        enabled = !working && !SpotifyAccount.busy, onClick = {
+                                            collectionPage = 0
+                                            SpotifyAccount.connect(context)
+                                        })
+                                    SpotifyAccount.message?.let { BasicText(it, style = typography.xs.secondary) }
+                                } else {
+                                    BasicText("Choose a collection to match. Local files and podcasts are excluded.", style = typography.xs.secondary)
+                                    val page = collectionPage.coerceIn(0, choices.lastIndex / 6)
+                                    choices.drop(page * 6).take(6).forEach { source ->
+                                        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                                            BasicText(source.name, style = typography.s.semiBold, maxLines = 2,
+                                                overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f)
+                                                    .clickable(enabled = !working) { start(source) }.padding(vertical = 14.dp))
+                                            SecondaryTextButton("Open", onClick = {
+                                                runCatching { context.startActivity(android.content.Intent(android.content.Intent.ACTION_VIEW,
+                                                    android.net.Uri.parse(source.url))) }
+                                            })
+                                        }
+                                    }
+                                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                        if (page > 0) SecondaryTextButton("Previous", onClick = { collectionPage = page - 1 })
+                                        if ((page + 1) * 6 < choices.size) SecondaryTextButton("Next", onClick = { collectionPage = page + 1 })
+                                    }
+                                    SecondaryTextButton("Disconnect Spotify", enabled = !working, onClick = { SpotifyAccount.disconnect() })
+                                }
+                            }
+                        }
                         BasicText("01 · Playlist link", style = typography.s.semiBold)
                         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -464,7 +509,7 @@ fun SpotifyImportScreen(
                         }
                         if (link.isNotBlank() && !canImport && !working) BasicText(
                             "Enter a public Spotify playlist link", style = typography.xxs.secondary)
-                        BasicText("No Spotify login required", style = typography.xxs.secondary,
+                        BasicText("Public links work without Spotify login", style = typography.xxs.secondary,
                             modifier = Modifier.align(Alignment.CenterHorizontally))
 
                     }

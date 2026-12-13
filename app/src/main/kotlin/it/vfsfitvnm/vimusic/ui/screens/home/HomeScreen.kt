@@ -94,7 +94,7 @@ fun HomeScreen(onPlaylistUrl: (String) -> Unit, onOpenPlayer: () -> Unit = {},
         globalRoutes()
 
         settingsRoute {
-            SettingsScreen(settingsSection)
+            SettingsScreen(settingsSection, onSpotify = { spotifyImportRoute() })
         }
 
         mixRoute { MixScreen(onBack = pop) }

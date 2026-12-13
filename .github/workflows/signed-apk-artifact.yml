@@ -1,7 +1,7 @@
 name: WEST Signed APK Artifact
 on:
   push:
-    branches: [release/v0.5.32-insights]
+    branches: [release/v0.5.32-spotify]
     paths-ignore: ['cloudflare/**', 'PRIVACY.md', '.github/workflows/signed-apk-artifact.yml']
   workflow_dispatch:
 permissions:
@@ -44,6 +44,7 @@ jobs:
           KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
           KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
           KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
+          WEST_SPOTIFY_CLIENT_ID: ${{ vars.WEST_SPOTIFY_CLIENT_ID }}
           WEST_CLOUD_GOOGLE_CLIENT_ID: "1081724442560-e8pqlahgh7nt4qqg2mnscebbaj1cmefj.apps.googleusercontent.com"
           WEST_CLOUD_PRODUCTION_URL: "https://west-cloud-production.adarshsingh9025.workers.dev"
           WEST_GATEWAY_URL: ${{ vars.WEST_GATEWAY_URL }}

@@ -54,16 +54,6 @@ internal fun CloudAccount() {
         signed?.email ?: "Continue with Google",
         onClick = { if (WestSync.connected) expanded = !expanded else login() })
     if (!WestSync.connected) return
-    val settings = WestSync.prefs(context)
-    var enabled by remember(settings) { mutableStateOf(InsightsSync.enabled(settings)) }
-    SwitchSettingEntry("Sync listening history & Insights",
-        if (enabled) WestSync.insightsStatus + " · Turning off stops sync and keeps saved history."
-        else "Merge existing and future plays, moods and genres across devices. Private plays are excluded.",
-        enabled, { value ->
-            settings.edit().putBoolean(InsightsSync.ENABLED,value).apply()
-            enabled = value
-            WestSync.resume(context.applicationContext)
-        })
     if (!expanded) return
     val lastSync = WestSync.lastSync.takeIf { it > 0 }?.let {
         java.text.DateFormat.getDateTimeInstance().format(java.util.Date(it))
@@ -74,4 +64,20 @@ internal fun CloudAccount() {
         WestSync.client(context).signOut().addOnSuccessListener { login() }
     })
     SettingsEntry("Sign out","Continue as guest",onClick={WestSync.disconnect(context)})
+}
+
+@Composable
+internal fun InsightsPrivacySwitch() {
+    if (!WestSync.available || !WestSync.connected) return
+    val context = LocalContext.current
+    val settings = WestSync.prefs(context)
+    var enabled by remember(settings) { mutableStateOf(InsightsSync.enabled(settings)) }
+    SwitchSettingEntry("Sync listening history & Insights",
+        if (enabled) WestSync.insightsStatus + " · Turning off stops sync and keeps saved history."
+        else "Merge existing and future plays, moods and genres across devices. Private plays are excluded.",
+        enabled, { value ->
+            settings.edit().putBoolean(InsightsSync.ENABLED,value).apply()
+            enabled = value
+            WestSync.resume(context.applicationContext)
+        })
 }

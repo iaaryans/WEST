@@ -48,6 +48,7 @@ internal object WestSync {
     fun pause() { job?.cancel() }
 
     fun disconnect(context: Context) {
+        it.vfsfitvnm.vimusic.spotify.SpotifyAccount.disconnect()
         pause()
         prefs(context).edit().remove("active").apply()
         connected = false

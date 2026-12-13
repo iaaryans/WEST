@@ -19,6 +19,8 @@ val cloudOrigin = System.getenv("WEST_CLOUD_PRODUCTION_URL").orEmpty().trim().tr
 require(cloudClient.isEmpty() == cloudOrigin.isEmpty()) { "Configure both WEST Cloud production values or neither." }
 require(cloudClient.isEmpty() || Regex("[A-Za-z0-9_-]+\\.apps\\.googleusercontent\\.com").matches(cloudClient)) { "Invalid WEST Cloud OAuth audience" }
 require(cloudOrigin.isEmpty() || (Regex("https://[a-z0-9-]+\\.[a-z0-9-]+\\.workers\\.dev").matches(cloudOrigin) && !cloudOrigin.contains("staging") && !cloudOrigin.contains("together"))) { "Use a separate production WEST Cloud Worker origin." }
+val spotifyClient = System.getenv("WEST_SPOTIFY_CLIENT_ID").orEmpty().trim()
+require(spotifyClient.isEmpty() || spotifyClient.matches(Regex("[A-Za-z0-9]{32}")))
 val winterOffline = project.hasProperty("westPreview") && project.hasProperty("westOffline")
 android {
     compileSdk = 34
@@ -29,6 +31,7 @@ android {
         targetSdk = 34
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         versionCode = 48
+        buildConfigField("String", "SPOTIFY_CLIENT_ID", "\"$spotifyClient\"")
         versionName = "0.5.32"
         manifestPlaceholders["launcherName"] = "WEST"
         buildConfigField("String", "WEST_CLOUD_CLIENT", "\"$cloudClient\"")

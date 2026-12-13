@@ -1,6 +1,6 @@
 # WEST Privacy Notice
 
-Updated 14 December 2026 — WEST v0.5.32 RC4. This describes the inspected application and repository service design; third-party providers have separate policies and operational retention settings.
+Updated 14 December 2026 — WEST v0.5.32 RC5. This describes the inspected application and repository service design; third-party providers have separate policies and operational retention settings.
 
 ## Local data
 
@@ -10,7 +10,7 @@ WEST stores playlists, favorites, listening history, listening statistics, prefe
 
 Google sign-in links a Google account identifier to a WEST Cloud account. WEST verifies the Google ID token and syncs playlists, favourites and song metadata using a Cloudflare Worker and D1. Guest listening does not require sign-in.
 
-In Settings → Account & integrations, **Sync listening history & Insights** starts automatically after sign-in or on opening the update while signed in, unless you already turned it off for this account on this device. It merges existing and future recorded sessions, including song details, artist and album credits, timestamps, listening duration and play-count decisions. Selected moods and genres also sync. Other devices using the same account can restore these data unless sync is disabled there. Charts, streaks and Wrapped are calculated locally. Audio files are not included.
+In Settings → Privacy & history, **Sync listening history & Insights** starts automatically after sign-in or on opening the update while signed in, unless you already turned it off for this account on this device. It merges existing and future recorded sessions, including song details, artist and album credits, timestamps, listening duration and play-count decisions. Selected moods and genres also sync. Other devices using the same account can restore these data unless sync is disabled there. Charts, streaks and Wrapped are calculated locally. Audio files are not included.
 
 Turning sync off stops new exchanges after any request already in flight. Local plays recorded while sync is off are eligible when it is enabled again. Turning it off, signing out, or uninstalling does not delete the cloud copy. Use Settings → Privacy & history → Incognito listening to exclude private plays from Insights and pause Insights transfers. This does not hide streaming requests from music providers or prevent explicit playlist and favourite updates.
 
@@ -20,7 +20,7 @@ Turning sync off stops new exchanges after any request already in flight. Local 
 | --- | --- |
 | Streaming, search and artwork | Catalog queries, media requests and related network metadata are sent to YouTube Music/Google services. |
 | Lyrics | Track lookup information may be sent to YouTube Music and KuGou. |
-| Spotify import | Public playlist information is requested from Spotify and matched against the music catalog. |
+| Spotify import | Public links work without signing in. Optional Spotify sign-in requests read-only access to your library and private playlists. WEST keeps the access token in memory for the session. Track and artist names from the selected collection are sent to the music catalogue to find matches. Confirmed imports become WEST playlists or favourites and follow WEST Cloud sync settings. Disconnecting clears the local session. You can revoke access in Spotify account settings. |
 | Updates | GitHub receives release checks and APK/checksum download requests. Installation requires user confirmation. |
 | Optional Gemini search | Explicitly submitted search text is sent to the configured backend and Gemini service; successful responses may be cached briefly by the backend. Provider limits and policies apply. |
 | Together | Nickname, room/member identifiers, queue metadata, playback state and timing/control messages are exchanged with the production Cloudflare service or legacy Render authority. Network metadata may be processed by providers. Member tokens authorize sessions and are hashed by the v2 server; never share tokens. |

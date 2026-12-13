@@ -61,7 +61,7 @@ import it.vfsfitvnm.vimusic.utils.semiBold
 @ExperimentalFoundationApi
 @ExperimentalAnimationApi
 @Composable
-fun SettingsScreen(initialSection: Int = 0) {
+fun SettingsScreen(initialSection: Int = 0, onSpotify: () -> Unit) {
     var showTogether by remember { mutableStateOf(false) }
     if (showTogether) it.vfsfitvnm.vimusic.together.WestTogetherDialog { showTogether = false }
     val saveableStateHolder = rememberSaveableStateHolder()
@@ -106,6 +106,9 @@ fun SettingsScreen(initialSection: Int = 0) {
                             9 -> Column(Modifier.verticalScroll(rememberScrollState())) {
                                 SettingsHeader("Account & integrations")
                                 SettingsGroup("WEST account") { CloudAccount() }
+                                SettingsGroup("Music services") {
+                                    SettingsEntry("Spotify", "Import music into WEST", onClick = onSpotify)
+                                }
                             }
                         }
                     }
@@ -125,11 +128,11 @@ private fun SettingsOverview(sections: List<String>, hints: List<String>, naviga
     else null
     var query by rememberSaveable { mutableStateOf("") }
     fun matches(vararg text: String) = query.isBlank() || text.any { it.contains(query.trim(), ignoreCase = true) }
-    val accountsVisible = matches("Account & integrations Google profile login sign in switch sign out", account?.email.orEmpty())
+    val accountsVisible = matches("Account & integrations Google Spotify profile login sign in switch sign out", account?.email.orEmpty())
     val togetherVisible = matches("WEST Together", "Listen with friends in a shared session")
     val audio = matches(sections[0], hints[0], "Audio quality, current audio stream, codec, sample rate, bitrate, equalizer, volume, Dolby Atmos, playback, queue")
     val storage = matches(sections[2], hints[2], "Downloads, cache, backup, export, restore")
-    val general = listOf(1, 3, 4, 5).filter { matches(sections[it], hints[it]) }
+    val general = listOf(1, 3, 4, 5).filter { matches(sections[it], hints[it]) || (it == 3 && matches("Sync listening history & Insights", "Incognito listening")) }
 
     Column(Modifier.fillMaxSize().background(palette.background0).verticalScroll(rememberScrollState())) {
         Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp)) {

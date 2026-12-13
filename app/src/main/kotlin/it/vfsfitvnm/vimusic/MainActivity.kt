@@ -534,6 +534,10 @@ class MainActivity : ComponentActivity(), PersistMapOwner {
 
         intent.data = null
         this.intent = null
+        if (uri.scheme == "westmusic-spotify") {
+            it.vfsfitvnm.vimusic.spotify.SpotifyAccount.callback(uri)
+            return
+        }
         if (uri.scheme == "https" && uri.host == "westapp.netlify.app" && uri.pathSegments.firstOrNull() == "join") {
             val segments = uri.pathSegments
             val legacy = segments.size == 3 && segments[1] == "legacy"
