@@ -362,6 +362,7 @@ class PlayerService : InvincibleService(), Player.Listener, PlaybackStatsListene
     }
 
     override fun onTaskRemoved(rootIntent: Intent?) {
+        checkpointPersonalQueue()
         if (!player.shouldBePlaying && !it.vfsfitvnm.vimusic.together.WestTogether.active) {
             broadCastPendingIntent<NotificationDismissReceiver>().send()
         }
@@ -603,9 +604,41 @@ class PlayerService : InvincibleService(), Player.Listener, PlaybackStatsListene
         }
     }
 
+    private var queueCheckpointJob: Job? = null
+
+    private fun checkpointPersonalQueue() {
+        if (!isPersistentQueueEnabled || !queueReady || destroyed ||
+            it.vfsfitvnm.vimusic.together.WestTogether.active) return
+        val item = player.currentMediaItem
+        preferences.edit()
+            .putString("queueCheckpointTrack", item?.mediaId)
+            .putInt("queueCheckpointIndex", player.currentMediaItemIndex)
+            .putLong("queueCheckpointPosition", player.currentPosition.coerceAtLeast(0))
+            .putBoolean("queueCheckpointShuffle", player.shuffleModeEnabled)
+            .apply()
+    }
+
+    private fun updateQueueCheckpointTimer() {
+        if (!player.isPlaying || !isPersistentQueueEnabled ||
+            it.vfsfitvnm.vimusic.together.WestTogether.active) {
+            queueCheckpointJob?.cancel()
+            queueCheckpointJob = null
+            return
+        }
+        if (queueCheckpointJob?.isActive == true) return
+        queueCheckpointJob = coroutineScope.launch(Dispatchers.Main) {
+            while (player.isPlaying && isPersistentQueueEnabled &&
+                !it.vfsfitvnm.vimusic.together.WestTogether.active) {
+                kotlinx.coroutines.delay(15_000)
+                checkpointPersonalQueue()
+            }
+        }
+    }
+
     private fun maybeSavePlayerQueue() {
         if (!isPersistentQueueEnabled || !queueReady || destroyed || it.vfsfitvnm.vimusic.together.WestTogether.active) return
 
+        checkpointPersonalQueue()
         val mediaItems = player.currentTimeline.mediaItems
         val mediaItemIndex = player.currentMediaItemIndex
         val mediaItemPosition = player.currentPosition
@@ -648,6 +681,16 @@ class PlayerService : InvincibleService(), Player.Listener, PlaybackStatsListene
                     return@runBlocking
                 }
                 if (!isPersistentQueueEnabled || queuedSong.isEmpty()) return@runBlocking
+                val savedIndex = preferences.getInt("queueCheckpointIndex", -1)
+                val savedTrack = preferences.getString("queueCheckpointTrack", null)
+                val restoreIndex = savedIndex.takeIf {
+                    it in queuedSong.indices && queuedSong[it].mediaItem.mediaId == savedTrack
+                } ?: index
+                val restorePosition = if (savedIndex == restoreIndex && savedTrack != null &&
+                    queuedSong[restoreIndex].mediaItem.mediaId == savedTrack
+                ) preferences.getLong("queueCheckpointPosition", 0L)
+                else queuedSong[restoreIndex].position ?: C.TIME_UNSET
+                player.shuffleModeEnabled = preferences.getBoolean("queueCheckpointShuffle", false)
                 player.setMediaItems(
                     queuedSong.map { mediaItem ->
                         mediaItem.mediaItem.buildUpon()
@@ -657,8 +700,8 @@ class PlayerService : InvincibleService(), Player.Listener, PlaybackStatsListene
                                 mediaMetadata.extras?.putBoolean("isFromPersistentQueue", true)
                             }
                     },
-                    index,
-                    queuedSong[index].position ?: C.TIME_UNSET
+                    restoreIndex,
+                    restorePosition
                 )
                 player.prepare()
 
@@ -775,7 +818,12 @@ class PlayerService : InvincibleService(), Player.Listener, PlaybackStatsListene
                 it.vfsfitvnm.vimusic.ui.screens.search.SearchPlays.record(preferences,selected)
             }
         }
-        if (events.containsAny(Player.EVENT_TIMELINE_CHANGED, Player.EVENT_POSITION_DISCONTINUITY, Player.EVENT_PLAY_WHEN_READY_CHANGED)) maybeSavePlayerQueue()
+        if (events.containsAny(Player.EVENT_TIMELINE_CHANGED, Player.EVENT_POSITION_DISCONTINUITY,
+                Player.EVENT_PLAY_WHEN_READY_CHANGED)) maybeSavePlayerQueue()
+        if (events.containsAny(Player.EVENT_IS_PLAYING_CHANGED, Player.EVENT_SHUFFLE_MODE_ENABLED_CHANGED)) {
+            checkpointPersonalQueue()
+            updateQueueCheckpointTimer()
+        }
         if (player.duration != C.TIME_UNSET) {
             mediaSession.setMetadata(
                 metadataBuilder
@@ -843,7 +891,12 @@ class PlayerService : InvincibleService(), Player.Listener, PlaybackStatsListene
             persistentQueueKey -> {
                 isPersistentQueueEnabled = sharedPreferences.getBoolean(key, true)
                 if (isPersistentQueueEnabled) maybeSavePlayerQueue()
-                else it.vfsfitvnm.vimusic.transaction { Database.clearQueue() }
+                else {
+                    preferences.edit().remove("queueCheckpointTrack").remove("queueCheckpointIndex")
+                        .remove("queueCheckpointPosition").remove("queueCheckpointShuffle").apply()
+                    it.vfsfitvnm.vimusic.transaction { Database.clearQueue() }
+                }
+                updateQueueCheckpointTimer()
             }
 
             immersiveAudioModeKey -> if (::player.isInitialized) {

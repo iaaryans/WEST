@@ -20,11 +20,16 @@ internal object WestSync {
     private const val URL = "https://west-cloud-staging.adarshsingh9025.workers.dev/v1/library"
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
     private val mutex = Mutex()
-    private val http = OkHttpClient.Builder().followRedirects(false).build()
+    private val http = OkHttpClient.Builder().followRedirects(false)
+        .callTimeout(25, java.util.concurrent.TimeUnit.SECONDS).build()
     private var job: Job? = null
     var connected by mutableStateOf(false)
     private val driveScope = com.google.android.gms.common.api.Scope(GoogleLibrary.DRIVE)
     var status by mutableStateOf("Waiting to sync")
+        private set
+    var requiresLogin by mutableStateOf(false)
+        private set
+    var lastSync by mutableStateOf(0L)
         private set
     private var retryDriveAfter = 0L
 
@@ -39,6 +44,8 @@ internal object WestSync {
         pause()
         prefs(context).edit().remove("active").apply()
         connected = false
+        requiresLogin = false
+        lastSync = 0L
         status = "Waiting to sync"
         client(context).signOut().addOnCompleteListener { LibraryProfile.select(context,null) }
     }
@@ -57,15 +64,28 @@ internal object WestSync {
     private fun start(context: Context,id: String) {
         pause()
         connected = true
+        lastSync = prefs(context).getLong("lastSync",0)
+        requiresLogin = false
         job = scope.launch {
             while (isActive) {
                 try {
                     status = "Syncing library…"
                     val account = withContext(Dispatchers.IO) {
-                        com.google.android.gms.tasks.Tasks.await(client(context).silentSignIn())
+                        try {
+                            com.google.android.gms.tasks.Tasks.await(client(context).silentSignIn())
+                        } catch (error: java.util.concurrent.ExecutionException) {
+                            val failure = error.cause as? com.google.android.gms.common.api.ApiException
+                            if (failure?.statusCode == com.google.android.gms.common.api.CommonStatusCodes.SIGN_IN_REQUIRED) null
+                            else throw error
+                        }
                     }
-                    check(account.id == id)
-                    val token = requireNotNull(account.idToken)
+                    val token = account?.takeIf { it.id == id }?.idToken
+                    if (account == null || token == null) {
+                        requiresLogin = true
+                        status = "Sign in again to sync this library"
+                        return@launch
+                    }
+                    requiresLogin = false
                     val complete = withContext(Dispatchers.IO) {
                         mutex.withLock {
                             val remote = requireNotNull(request(token,null))
@@ -96,6 +116,7 @@ internal object WestSync {
                             settled
                         }
                     }
+                    if (complete) lastSync = prefs(context).getLong("lastSync",0)
                     status = if (complete) "Library synced" else "Library changes pending"
                 } catch (cancel: CancellationException) {
                     throw cancel

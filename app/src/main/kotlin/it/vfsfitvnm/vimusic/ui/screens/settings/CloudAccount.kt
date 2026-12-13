@@ -36,7 +36,11 @@ internal fun CloudAccount() {
         signed?.email ?: "Continue with Google",
         onClick = { if (WestSync.connected) expanded = !expanded else login() })
     if (!expanded || !WestSync.connected) return
-    SettingsEntry("WEST Cloud", WestSync.status, onClick = null)
+    val lastSync = WestSync.lastSync.takeIf { it > 0 }?.let {
+        java.text.DateFormat.getDateTimeInstance().format(java.util.Date(it))
+    }
+    SettingsEntry("WEST Cloud", listOfNotNull(WestSync.status, lastSync?.let { "Last synced $it" }).joinToString(" · "),
+        onClick = if (WestSync.requiresLogin) login else null)
     SettingsEntry("Switch account","Choose another Google account",onClick={
         WestSync.client(context).signOut().addOnSuccessListener { login() }
     })

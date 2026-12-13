@@ -24,6 +24,27 @@ internal object CloudLibrary {
         return result
     }
 
+    private fun snapshot(
+        db: SupportSQLiteDatabase, kind: String, id: String, playlist: Long?
+    ): JSONObject? {
+        if (kind == "favourite") {
+            db.query(
+                "SELECT id,title,artistsText,durationText,thumbnailUrl FROM Song WHERE id=? AND likedAt IS NOT NULL",
+                arrayOf<Any>(id)
+            ).use { cursor ->
+                if (!cursor.moveToFirst()) return null
+                val row = JSONArray()
+                for (column in 0..4) row.put(cursor.getString(column) ?: JSONObject.NULL)
+                return JSONObject().put("song", row)
+            }
+        }
+        if (playlist == null) return null
+        db.query("SELECT name FROM Playlist WHERE id=?", arrayOf<Any>(playlist)).use { cursor ->
+            if (!cursor.moveToFirst()) return null
+            return JSONObject().put("name", cursor.getString(0)).put("tracks", songs(db, playlist))
+        }
+    }
+
     internal fun restoreSong(row: JSONArray): String {
         fun opt(index: Int) = if (row.isNull(index)) null else row.getString(index)
         val id = row.getString(0)
@@ -82,7 +103,10 @@ internal object CloudLibrary {
                     }
                     version = response.getLong("revision")
                 } else {
+                    var applied = false
                     room.runInTransaction(Runnable {
+                        val current = snapshot(db, kind, id, ids[key])
+                        if (current.toString() != here.toString()) return@Runnable
                         if (changed && previous > 0L && here != null && kind == "playlist") {
                             val original = ids.getValue(key)
                             val copy = Database.insert(Playlist(name = here.getString("name") + " (local edits)"))
@@ -118,7 +142,12 @@ internal object CloudLibrary {
                                 check(prefs.edit().putString("playlist$target",id).commit())
                             }
                         }
+                        applied = true
                     })
+                    if (!applied) {
+                        complete = false
+                        continue
+                    }
                     synced = there
                 }
             }
