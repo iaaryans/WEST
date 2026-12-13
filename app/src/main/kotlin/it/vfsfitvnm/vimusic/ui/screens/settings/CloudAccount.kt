@@ -7,14 +7,7 @@ import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.platform.LocalContext
 import com.google.android.gms.auth.api.signin.GoogleSignIn
-import it.vfsfitvnm.vimusic.BuildConfig
 import it.vfsfitvnm.vimusic.WestSync
-
-internal val westSyncNotice: String
-    get() {
-        val cloud = if (BuildConfig.APPLICATION_ID.endsWith(".winter2026")) "WEST Test Cloud" else "WEST Cloud"
-        return "Signing in syncs playlists, favourites and song details with $cloud. History, downloads and settings stay on this device."
-    }
 
 @Composable
 internal fun rememberWestLogin(onSuccess: () -> Unit = {}): () -> Unit {
@@ -59,7 +52,6 @@ internal fun CloudAccount() {
     SettingsEntry(signed?.displayName ?: "WEST account",
         signed?.email ?: "Continue with Google",
         onClick = { if (WestSync.connected) expanded = !expanded else login() })
-    if (!WestSync.connected || expanded) SettingsDescription(westSyncNotice)
     if (!expanded || !WestSync.connected) return
     val lastSync = WestSync.lastSync.takeIf { it > 0 }?.let {
         java.text.DateFormat.getDateTimeInstance().format(java.util.Date(it))
