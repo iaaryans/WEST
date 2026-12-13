@@ -96,7 +96,7 @@ internal fun PersonalizationOnboardingScreen(onFinished: () -> Unit) {
             Spacer(Modifier.height(22.dp))
             BasicText(if (signIn) "Take your music with you" else "Welcome to WEST",style=heading)
             Spacer(Modifier.height(12.dp))
-            BasicText(if (signIn) "Sync your playlists and favourites across phones. WEST backs up to your private app folder in Google Drive."
+            BasicText(if (signIn) "Sync your playlists and favourites across phones with WEST Cloud."
                 else "Choose a name for your station and listening sessions.",
                 style=typography.s.copy(color=Color.White.copy(alpha=.82f)))
             Spacer(Modifier.weight(1f))

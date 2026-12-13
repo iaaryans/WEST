@@ -26,9 +26,8 @@ internal object WestSync {
     private val driveScope = com.google.android.gms.common.api.Scope(GoogleLibrary.DRIVE)
     private var retryDriveAfter = 0L
 
-    fun client(context: Context, drive: Boolean = true) = GoogleSignIn.getClient(context, GoogleSignInOptions
-        .Builder(GoogleSignInOptions.DEFAULT_SIGN_IN).requestEmail().requestIdToken(CLIENT)
-        .apply { if (drive) requestScopes(driveScope) }.build())
+    fun client(context: Context) = GoogleSignIn.getClient(context, GoogleSignInOptions
+        .Builder(GoogleSignInOptions.DEFAULT_SIGN_IN).requestEmail().requestIdToken(CLIENT).build())
 
     internal fun prefs(context: Context) = context.getSharedPreferences("west-cloud" + LibraryProfile.suffix,0)
 
@@ -43,23 +42,12 @@ internal object WestSync {
 
     fun resume(context: Context) {
         val id = prefs(context).getString("active",null) ?: return
-        val account = GoogleSignIn.getLastSignedInAccount(context)
-        val settings = prefs(context)
-        if (context is MainActivity && account?.id == id && !settings.contains("driveRequested")) {
-            settings.edit().putBoolean("driveRequested",true).apply()
-            if (!GoogleSignIn.hasPermissions(account,driveScope)) {
-                GoogleSignIn.requestPermissions(context,7341,account,driveScope)
-            }
-        }
         start(context.applicationContext,id)
     }
 
     fun connect(context: Context, account: GoogleSignInAccount) {
         val id = account.id ?: return
         pause()
-        if (prefs(context).getString("active",id)==id) {
-            prefs(context).edit().putBoolean("driveRequested",true).apply()
-        }
         LibraryProfile.select(context,id)
     }
 
@@ -70,7 +58,7 @@ internal object WestSync {
             while (isActive) {
                 try {
                     val account = withContext(Dispatchers.IO) {
-                        com.google.android.gms.tasks.Tasks.await(client(context,false).silentSignIn())
+                        com.google.android.gms.tasks.Tasks.await(client(context).silentSignIn())
                     }
                     check(account.id == id)
                     val token = requireNotNull(account.idToken)
@@ -87,19 +75,19 @@ internal object WestSync {
                                 now >= retryDriveAfter
                             val emptyServer = remote.getJSONArray("records").length() == 0
                             val needsRestore = emptyServer && !settings.contains("lastSync")
-                            if (driveReady && needsRestore) {
+                            val driveChecked = !needsRestore || (driveReady && tryDrive {
                                 GoogleLibrary(context).restore()
-                                ensureActive()
-                            }
+                            })
+                            ensureActive()
                             CloudLibrary.sync(settings,remote) { body ->
                                 ensureActive()
                                 request(token,body.put("owner",owner))
                             }
                             ensureActive()
                             settings.edit().putLong("lastSync", now).apply()
-                            if (driveReady && now - settings.getLong("lastBackup",0) >= 86400000L) {
+                            if (driveReady && driveChecked && now - settings.getLong("lastBackup",0) >= 86400000L) {
                                 retryDriveAfter = now + 900000L
-                                GoogleLibrary(context).backup()
+                                tryDrive { GoogleLibrary(context).backup() }
                             }
                         }
                     }
@@ -110,6 +98,19 @@ internal object WestSync {
                 }
                 delay(60000)
             }
+        }
+    }
+
+    private inline fun tryDrive(operation: () -> Unit): Boolean {
+        return try {
+            operation()
+            true
+        } catch (cancel: CancellationException) {
+            throw cancel
+        } catch (error: Exception) {
+            retryDriveAfter = System.currentTimeMillis() + 900000L
+            android.util.Log.w("WestSync", "Drive operation unavailable: " + error.javaClass.simpleName)
+            false
         }
     }
 
