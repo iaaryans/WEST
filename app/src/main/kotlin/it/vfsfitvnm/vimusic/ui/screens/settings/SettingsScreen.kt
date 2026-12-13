@@ -164,7 +164,6 @@ private fun SettingsOverview(sections: List<String>, hints: List<String>, naviga
             SettingsGroup("WEST account") {
                 SettingsEntry("Continue with Google",
                     "Sync your music library", onClick = login)
-                SettingsDescription(westSyncNotice)
             }
         }
         if (accountsVisible || togetherVisible) SettingsGroup("") {
