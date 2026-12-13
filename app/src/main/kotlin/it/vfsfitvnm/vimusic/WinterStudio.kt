@@ -85,7 +85,7 @@ internal fun WinterStudio() {
     val zone=ZoneId.systemDefault()
     val events by remember(zone) { Database.winterPlays(Journey.first.atStartOfDay(zone).toInstant().toEpochMilli(),
         Journey.first.plusDays(15).atStartOfDay(zone).toInstant().toEpochMilli()) }.collectAsState(emptyList())
-    val total=remember(events){events.sumOf { it.playTime }}
+    val total=remember<Long>(events){events.sumOf { it.playTime }}
     SideEffect { Frost.level=Journey.level(total) }
     if(!Frost.open) return
     val scope=rememberCoroutineScope()
@@ -95,7 +95,7 @@ internal fun WinterStudio() {
     val top=remember(events){events.groupBy { it.songId }.values.maxByOrNull { it.size }?.first()?.title}
     val stars=ranked.take(7)
     val stamp=remember(events){events.map { Instant.ofEpochMilli(it.timestamp).atZone(zone).toLocalDate() }.toSet()}
-    val night=remember(events){events.sumOf { Journey.nightMs(it.timestamp,it.playTime,zone) }}
+    val night=remember<Long>(events, zone){events.sumOf { Journey.nightMs(it.timestamp,it.playTime,zone) }}
     val fav=remember(events){events.filter { !it.artistsText.isNullOrBlank() }.groupBy { it.artistsText }.maxByOrNull { it.value.sumOf { p->p.playTime } }?.key}
     val identity=when { total==0L -> "Your winter awaits"; night*3>total -> "Midnight listener"; events.map { it.songId }.distinct().size*2>events.size -> "Snow explorer"; else -> "Winter loyalist" }
     val story="Listening time   "+total/60000+" min\nMidnight   "+night/60000+" min\nTop track   "+(top?:"—")+"\nTop artist   "+(fav?:"—")+"\nPassport   "+stamp.size+" / 15"
