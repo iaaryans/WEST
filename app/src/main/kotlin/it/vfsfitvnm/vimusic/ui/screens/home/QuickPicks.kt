@@ -698,10 +698,6 @@ private fun WestHomeActions(onSettings: () -> Unit, onInsights: () -> Unit) {
                         if (connected) WestSync.client(context).signOut().addOnSuccessListener { login() }
                         else login()
                     }
-                    if (connected) AccountMenuRow("Sign out", R.drawable.close) {
-                        open = false
-                        WestSync.disconnect(context)
-                    }
                 }
                 AccountMenuRow("Listening Insights", R.drawable.west_insights) { open = false; onInsights() }
                 AccountMenuRow("Settings", R.drawable.gear) { open = false; onSettings() }

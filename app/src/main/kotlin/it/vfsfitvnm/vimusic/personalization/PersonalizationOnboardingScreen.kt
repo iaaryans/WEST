@@ -6,6 +6,8 @@ import androidx.compose.foundation.Image
 import androidx.compose.foundation.border
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.selection.toggleable
+import androidx.compose.ui.semantics.Role
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -37,6 +39,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.compositeOver
 import coil.compose.AsyncImage
 import it.vfsfitvnm.innertube.Innertube
 import it.vfsfitvnm.innertube.models.bodies.SearchBody
@@ -70,8 +73,8 @@ internal fun PersonalizationOnboardingScreen(onFinished: () -> Unit) {
     var selectedSongs by remember { mutableStateOf(initial.songs) }
     val currentStage = stage.coerceIn(0, 3)
     var showSongs by rememberSaveable { mutableStateOf(false) }
-    val stageTitle = listOf("", "Music languages", "Favorite artists", "Make it yours")
-    val stageHint = listOf("", "Choose the languages you enjoy.", "Pick artists or search the catalog.", "Choose your moods and optionally favorite songs.")
+    val stageTitle = listOf("", "Pick your languages", "Artists you love", "Set the mood")
+    val stageHint = listOf("", "Pick any languages you listen to.", "Choose from suggestions or search for an artist.", "Choose moods for your mixes, or add favourite songs.")
     val finish: (Boolean) -> Unit = { save ->
         if (save) TasteProfileStore.save(prefs, TasteProfile(selectedLanguages, selectedArtists, selectedSongs, selectedMoods))
         else TasteProfileStore.dismiss(prefs)
@@ -84,7 +87,7 @@ internal fun PersonalizationOnboardingScreen(onFinished: () -> Unit) {
         val login = it.vfsfitvnm.vimusic.ui.screens.settings.rememberWestLogin { stage = 1 }
         val heading = typography.xxl.semiBold.copy(color=Color.White,fontSize=34.sp,lineHeight=39.sp)
         Column(Modifier.fillMaxSize().background(Brush.linearGradient(listOf(
-            Color(0xFFB53A51),Color(0xFF561539),Color(0xFF150D23),Color(0xFF090910))))
+            Color(0xFF90243E), Color(0xFF411B3B), Color(0xFF171325), Color(0xFF0B0B13))))
             .windowInsetsPadding(WindowInsets.systemBars).imePadding().padding(24.dp)) {
             Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.SpaceBetween,
                 verticalAlignment=Alignment.CenterVertically) {
@@ -99,6 +102,16 @@ internal fun PersonalizationOnboardingScreen(onFinished: () -> Unit) {
             BasicText(if (signIn) "Sync your playlists and favourites across phones with WEST Cloud."
                 else "Choose a name for your station and listening sessions.",
                 style=typography.s.copy(color=Color.White.copy(alpha=.82f)))
+            if (signIn) {
+                Spacer(Modifier.height(26.dp))
+                Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(18.dp))
+                    .background(Color.White.copy(alpha = .09f)).padding(15.dp),
+                    verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                    Image(painterResource(R.drawable.sync), null, Modifier.size(23.dp),
+                        colorFilter = ColorFilter.tint(Color.White))
+                    BasicText("Automatic sync after sign-in", style = typography.s.semiBold.copy(color = Color.White))
+                }
+            }
             Spacer(Modifier.weight(1f))
             if (!signIn) {
                 BasicText("What should we call you?",style=typography.s.copy(color=Color.White))
@@ -132,8 +145,10 @@ internal fun PersonalizationOnboardingScreen(onFinished: () -> Unit) {
     }
 
     Column(
-        Modifier.fillMaxSize().background(palette.background0)
-            .windowInsetsPadding(WindowInsets.systemBars)
+        Modifier.fillMaxSize().background(Brush.verticalGradient(listOf(
+            palette.accent.copy(alpha = .20f).compositeOver(palette.background0),
+            palette.background0, palette.background0)))
+            .windowInsetsPadding(WindowInsets.systemBars).imePadding()
             .padding(horizontal = 20.dp, vertical = 16.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
@@ -143,20 +158,21 @@ internal fun PersonalizationOnboardingScreen(onFinished: () -> Unit) {
             else Spacer(Modifier.width(86.dp))
             SecondaryTextButton("Skip", onClick = { finish(false) })
         }
-        Row(horizontalArrangement = Arrangement.spacedBy(5.dp)) {
-            repeat(4) { i ->
-                Spacer(Modifier.weight(1f).height(3.dp)
-                    .background(if (i <= currentStage) palette.accent else palette.background2, CircleShape))
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            repeat(3) { index ->
+                Spacer(Modifier.weight(1f).height(4.dp)
+                    .background(if (index < currentStage) palette.accent else palette.text.copy(alpha = .14f), CircleShape))
             }
         }
-        if (currentStage > 0) {
-            BasicText(stageTitle[currentStage], style = typography.xxl.semiBold)
-            BasicText(stageHint[currentStage], style = typography.xs.secondary)
-        }
+        BasicText(stageTitle[currentStage], style = typography.xxl.semiBold)
+        BasicText(stageHint[currentStage], style = typography.s.secondary)
         when (currentStage) {
-            1 -> ChoiceGrid(languages, selectedLanguages, { item ->
-                selectedLanguages = if (item in selectedLanguages) selectedLanguages - item else selectedLanguages + item
-            }, Modifier.weight(1f))
+            1 -> {
+                BasicText("${selectedLanguages.size} selected", style = typography.xs.secondary)
+                ChoiceGrid(languages, selectedLanguages, { item ->
+                    selectedLanguages = if (item in selectedLanguages) selectedLanguages - item else selectedLanguages + item
+                }, Modifier.weight(1f))
+            }
             2 -> ArtistSelection(selectedArtists, { choice ->
                 selectedArtists = if (selectedArtists.any { it.name.equals(choice.name, true) })
                     selectedArtists.filterNot { it.name.equals(choice.name, true) }
@@ -181,9 +197,12 @@ internal fun PersonalizationOnboardingScreen(onFinished: () -> Unit) {
                         selectedSongs.filterNot { it.id == song.id }
                     else selectedSongs + song
                 }, selectedArtists, Modifier.weight(1f))
-                else ChoiceGrid(moods, selectedMoods, { item ->
-                    selectedMoods = if (item in selectedMoods) selectedMoods - item else selectedMoods + item
-                }, Modifier.weight(1f))
+                else {
+                    BasicText("${selectedMoods.size} selected", style = typography.xs.secondary)
+                    ChoiceGrid(moods, selectedMoods, { item ->
+                        selectedMoods = if (item in selectedMoods) selectedMoods - item else selectedMoods + item
+                    }, Modifier.weight(1f))
+                }
             }
         }
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp),
@@ -214,10 +233,11 @@ private fun ChoiceGrid(options: List<String>, selected: List<String>, onPick: (S
         horizontalArrangement = Arrangement.spacedBy(10.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
         items(options) { item ->
             val isSelected = item in selected
-            Row(Modifier.clip(RoundedCornerShape(14.dp))
-                .background(if (isSelected) palette.accent.copy(alpha = 0.14f) else palette.background1)
-                .border(1.dp, if (isSelected) palette.accent else palette.background1, RoundedCornerShape(14.dp))
-                .clickable { onPick(item) }.heightIn(min = 48.dp).padding(horizontal = 12.dp, vertical = 8.dp),
+            Row(Modifier.clip(RoundedCornerShape(16.dp))
+                .background(if (isSelected) palette.accent.copy(alpha = .18f) else palette.background1)
+                .border(1.dp, if (isSelected) palette.accent else palette.text.copy(alpha = .10f), RoundedCornerShape(16.dp))
+                .toggleable(value = isSelected, role = Role.Checkbox, onValueChange = { onPick(item) })
+                .heightIn(min = 54.dp).padding(horizontal = 14.dp, vertical = 9.dp),
                 horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
                 BasicText(item, style = typography.xs.semiBold.copy(color = if (isSelected) palette.accent else palette.text),
                     modifier = Modifier.weight(1f), maxLines = 2)
@@ -284,27 +304,23 @@ private fun ArtistSelection(
     val choices = if (query.trim().length >= 2) results else suggested.map { name ->
         photoLookup[name] ?: selected.firstOrNull { it.name == name } ?: ArtistChoice(name)
     }
-    LazyVerticalGrid(columns = GridCells.Fixed(3), modifier = modifier,
-        horizontalArrangement = Arrangement.spacedBy(10.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
+    LazyColumn(modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         items(choices, key = { it.id ?: it.name }) { artist ->
             val chosen = selected.any { it.name.equals(artist.name, true) }
-            Column(Modifier.fillMaxWidth().clickable { onPick(artist) }.padding(vertical = 4.dp),
-                horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                Box(Modifier.fillMaxWidth(0.84f).aspectRatio(1f).clip(CircleShape)
-                    .background(palette.background2)
-                    .border(2.dp, if (chosen) palette.accent else palette.background2, CircleShape),
-                    contentAlignment = Alignment.Center) {
-                    BasicText(artist.name.take(1).uppercase(), style = typography.xxl.secondary)
-                    if (!artist.photoUrl.isNullOrBlank()) SmoothArtwork(artist.photoUrl, 256, Modifier.fillMaxSize())
-                    if (chosen) Box(Modifier.align(Alignment.BottomEnd).padding(4.dp).size(22.dp)
-                        .background(palette.accent, CircleShape), contentAlignment = Alignment.Center) {
-                        Image(painterResource(R.drawable.checkmark), "Selected", Modifier.size(14.dp),
-                            colorFilter = ColorFilter.tint(palette.onAccent))
-                    }
+            Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(17.dp))
+                .background(if (chosen) palette.accent.copy(alpha = .16f) else palette.background1)
+                .toggleable(value = chosen, role = Role.Checkbox, onValueChange = { onPick(artist) })
+                .padding(horizontal = 12.dp, vertical = 9.dp),
+                verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                Box(Modifier.size(46.dp).clip(RoundedCornerShape(12.dp))
+                    .background(palette.accent.copy(alpha = .13f)), contentAlignment = Alignment.Center) {
+                    BasicText(artist.name.take(1).uppercase(), style = typography.l.semiBold.copy(color = palette.accent))
+                    if (!artist.photoUrl.isNullOrBlank()) SmoothArtwork(artist.photoUrl, 128, Modifier.fillMaxSize())
                 }
-                BasicText(artist.name, style = typography.xs.semiBold.copy(textAlign = TextAlign.Center),
+                BasicText(artist.name, modifier = Modifier.weight(1f), style = typography.s.semiBold,
                     maxLines = 2, overflow = TextOverflow.Ellipsis)
-
+                Image(painterResource(if (chosen) R.drawable.checkmark else R.drawable.add), null,
+                    Modifier.size(20.dp), colorFilter = ColorFilter.tint(if (chosen) palette.accent else palette.textSecondary))
             }
         }
     }
