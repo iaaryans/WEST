@@ -81,7 +81,7 @@ internal object WestSync {
                     val options = prefs(context)
                     if (options.getBoolean("daily",false) &&
                         System.currentTimeMillis()-options.getLong("lastBackup",0) >= 86400000L) {
-                        withContext(Dispatchers.IO) { GoogleLibrary(context,GoogleLibrary.DRIVE).backup() }
+                        withContext(Dispatchers.IO) { GoogleLibrary(context).backup() }
                     }
                 } catch (cancel: CancellationException) {
                     throw cancel

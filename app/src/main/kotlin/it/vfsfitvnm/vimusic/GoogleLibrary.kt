@@ -12,10 +12,9 @@ import org.json.JSONObject
 import it.vfsfitvnm.vimusic.models.*
 import java.io.IOException
 
-internal class GoogleLibrary(private val context: Context, permission: String) {
+internal class GoogleLibrary(private val context: Context) {
     companion object {
         const val DRIVE = "https://www.googleapis.com/auth/drive.appdata"
-        const val YOUTUBE = "https://www.googleapis.com/auth/youtube.readonly"
         private const val FILE = "west-library-v1.json"
         private val http = OkHttpClient.Builder().followRedirects(false).build()
     }
@@ -25,7 +24,7 @@ internal class GoogleLibrary(private val context: Context, permission: String) {
     private val token: String
     init {
         check(user.id != null && user.id == prefs.getString("active",null))
-        token = GoogleAuthUtil.getToken(context,requireNotNull(user.account),"oauth2:$permission")
+        token = GoogleAuthUtil.getToken(context,requireNotNull(user.account),"oauth2:$DRIVE")
     }
 
     private fun call(url: String, body: RequestBody? = null, patch: Boolean = false): JSONObject {
@@ -83,46 +82,6 @@ internal class GoogleLibrary(private val context: Context, permission: String) {
         check(data.getInt("version")==1 && data.getString("account")==user.id)
         applyLibrary(data)
         return "Drive library restored"
-    }
-
-    private fun pages(resource: String, query: String, consume: (JSONObject)->Unit) {
-        var next = ""
-        do {
-            val url = "https://www.googleapis.com/youtube/v3/$resource?maxResults=50&$query"
-                .toHttpUrl().newBuilder().apply {
-                    if (next.isNotEmpty()) addQueryParameter("pageToken",next)
-                }.build()
-            val page = call(url.toString())
-            val items = page.getJSONArray("items")
-            for (i in 0 until items.length()) consume(items.getJSONObject(i))
-            next = page.optString("nextPageToken","")
-        } while (next.isNotEmpty())
-    }
-
-    private fun track(item: JSONObject): JSONArray? {
-        val snippet = item.getJSONObject("snippet")
-        val id = snippet.optJSONObject("resourceId")?.optString("videoId") ?: item.optString("id")
-        if (!id.matches(Regex("[A-Za-z0-9_-]{11}")) || !snippet.has("thumbnails")) return null
-        val artist = snippet.optString("videoOwnerChannelTitle",snippet.optString("channelTitle"))
-        return JSONArray().put(id).put(snippet.getString("title")).put(artist).put(JSONObject.NULL)
-            .put("https://i.ytimg.com/vi/$id/hqdefault.jpg")
-    }
-
-    fun youtube(): String {
-        val likes = JSONArray()
-        val playlists = JSONArray()
-        pages("videos","part=snippet&myRating=like") { track(it)?.let { row -> likes.put(row) } }
-        pages("playlists","part=snippet&mine=true") { item ->
-            val id = item.getString("id")
-            val tracks = JSONArray()
-            pages("playlistItems","part=snippet&playlistId=$id") { video ->
-                track(video)?.let { tracks.put(it) }
-            }
-            playlists.put(JSONObject().put("name",item.getJSONObject("snippet").getString("title"))
-                .put("tracks",tracks))
-        }
-        applyLibrary(JSONObject().put("likes",likes).put("playlists",playlists))
-        return "Read ${likes.length()} likes and ${playlists.length()} playlists"
     }
 
     private fun applyLibrary(data: JSONObject) {

@@ -44,9 +44,8 @@ internal fun CloudAccount() {
                 status = "Working…"
                 try {
                     status = withContext(Dispatchers.IO) {
-                        val api = GoogleLibrary(context,if (request=="youtube") GoogleLibrary.YOUTUBE else GoogleLibrary.DRIVE)
+                        val api = GoogleLibrary(context)
                         when (request) {
-                            "youtube" -> api.youtube()
                             "restore" -> api.restore()
                             else -> {
                                 api.backup()
@@ -72,9 +71,8 @@ internal fun CloudAccount() {
             launcher.launch(WestSync.client(context).signInIntent)
         } else {
             val email = signed?.email ?: return
-            val permission = if (request=="youtube") GoogleLibrary.YOUTUBE else GoogleLibrary.DRIVE
             val options = GoogleSignInOptions.Builder(GoogleSignInOptions.DEFAULT_SIGN_IN)
-                .setAccountName(email).requestEmail().requestScopes(Scope(permission)).build()
+                .setAccountName(email).requestEmail().requestScopes(Scope(GoogleLibrary.DRIVE)).build()
             launcher.launch(GoogleSignIn.getClient(context,options).signInIntent)
         }
     }
@@ -87,8 +85,6 @@ internal fun CloudAccount() {
         onClick = { if (WestSync.connected) expanded = !expanded else launch("login") })
     if (!expanded || !WestSync.connected) return
     SettingsEntry("Library sync",WestSync.message + " · " + date("lastSync"),onClick={WestSync.resume(context)})
-    SettingsEntry("Import from YouTube","Add liked videos and playlists to your synced library",
-        onClick={launch("youtube")},isEnabled=!busy)
     SettingsEntry("Back up to Google Drive","Playlists and favourites · " + date("lastBackup"),
         onClick={launch("backup")},isEnabled=!busy)
     SettingsEntry("Daily backup","When WEST is active",checked=daily,isEnabled=!busy,onClick={
