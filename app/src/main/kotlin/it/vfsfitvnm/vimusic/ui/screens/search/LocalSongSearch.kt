@@ -123,7 +123,7 @@ fun LocalSongSearch(
                             },
                             onClick = {
                                 val mediaItem = song.asMediaItem
-                                binder?.playSmartQueue(mediaItem, items.map { it.asMediaItem })
+                                binder?.playSearchResult(mediaItem, items.map { it.asMediaItem })
                             }
                         )
                         .animateItemPlacement()

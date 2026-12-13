@@ -508,6 +508,8 @@ class MainActivity : ComponentActivity(), PersistMapOwner {
 
     override fun onResume() {
         super.onResume()
+        it.vfsfitvnm.vimusic.ui.screens.search.SearchPlays.prune(preferences)
+        Season.foreground=true
         AppUpdateManager.maybeResumeInstall(this)
         updatePollJob?.cancel()
         updatePollJob = lifecycleScope.launch {
@@ -521,6 +523,7 @@ class MainActivity : ComponentActivity(), PersistMapOwner {
     override fun onPause() {
         updatePollJob?.cancel()
         updatePollJob = null
+        Season.foreground=false
         super.onPause()
     }
 

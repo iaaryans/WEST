@@ -766,7 +766,15 @@ class PlayerService : InvincibleService(), Player.Listener, PlaybackStatsListene
             else -> PlaybackState.STATE_NONE
         }
 
+    private var pendingSearch: MediaItem? = null
     override fun onEvents(player: Player, events: Player.Events) {
+        pendingSearch?.let { selected ->
+            if(player.currentMediaItem?.mediaId != selected.mediaId || player.playerError!=null) pendingSearch=null
+            else if(player.isPlaying) {
+                pendingSearch=null
+                it.vfsfitvnm.vimusic.ui.screens.search.SearchPlays.record(preferences,selected)
+            }
+        }
         if (events.containsAny(Player.EVENT_TIMELINE_CHANGED, Player.EVENT_POSITION_DISCONTINUITY, Player.EVENT_PLAY_WHEN_READY_CHANGED)) maybeSavePlayerQueue()
         if (player.duration != C.TIME_UNSET) {
             mediaSession.setMetadata(
@@ -829,6 +837,7 @@ class PlayerService : InvincibleService(), Player.Listener, PlaybackStatsListene
     }
 
     override fun onSharedPreferenceChanged(sharedPreferences: SharedPreferences, key: String?) {
+        if(key=="pauseSearchHistory" || (key=="search.plays.v2" && !sharedPreferences.contains(key))) pendingSearch=null
         if (key in studioDspKeys) { refreshStudioDsp(); return }
         when (key) {
             persistentQueueKey -> {
@@ -1195,7 +1204,17 @@ class PlayerService : InvincibleService(), Player.Listener, PlaybackStatsListene
             pendingSmartSkipGeneration = radioGeneration
         }
 
+        fun playSearchResult(selected:MediaItem,results:List<MediaItem>) {
+            playSmartQueue(selected,results)
+            if(player.currentMediaItem?.mediaId==selected.mediaId &&
+                !preferences.getBoolean(it.vfsfitvnm.vimusic.utils.pauseSearchHistoryKey,false)) {
+                if(player.isPlaying) it.vfsfitvnm.vimusic.ui.screens.search.SearchPlays.record(preferences,selected)
+                else pendingSearch=selected
+            }
+        }
+
         fun playSmartQueue(selected: MediaItem, results: List<MediaItem> = emptyList(), preserveOrder: Boolean = false) {
+            pendingSearch=null
             stopRadio()
             val smartContinue = preferences.getBoolean(smartContinueEnabledKey, true)
             fun MediaItem.queueTrack() = SmartQueueRanker.Track(

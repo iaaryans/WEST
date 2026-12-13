@@ -51,7 +51,7 @@ internal fun SearchShortcuts(
     input: String,
     onSearch: (String) -> Unit,
     onClearFilters: (() -> Unit)? = null,
-    showPinned: Boolean = true
+    showSeasonal: Boolean = true
 ) {
     val context = LocalContext.current
     val clipboard = LocalClipboardManager.current
@@ -77,26 +77,7 @@ internal fun SearchShortcuts(
             else if (view.viewTreeObserver.isAlive) view.viewTreeObserver.removeOnWindowFocusChangeListener(focusListener)
         }
     }
-    val prefs = context.preferences
-    val key = "pinnedSearchTerms"
-    var pins by remember(prefs) { mutableStateOf(prefs.getStringSet(key, emptySet()).orEmpty().toSet()) }
     val term = input.trim()
-    fun toggle(value: String) {
-        val current = prefs.getStringSet(key, emptySet()).orEmpty()
-        val next = if (value in current) current - value else current + value
-        prefs.edit().putStringSet(key, next).apply()
-        pins = next
-    }
-    if (term.isNotEmpty()) Row(
-        Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 4.dp),
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
-        verticalAlignment = Alignment.CenterVertically
-    ) {
-        if (term.isNotEmpty()) {
-            SearchActionChip(if (term in pins) "Unpin" else "Pin", term in pins,
-                modifier = Modifier.weight(1f), icon = "pin") { toggle(term) }
-        }
-    }
     val reducedMotion = LocalReducedMotion.current
     AnimatedVisibility(
         visible = hasCopiedText,
@@ -118,20 +99,17 @@ internal fun SearchShortcuts(
             SearchActionChip("Clear filters", onClick = it)
         }
     }
-    if (showPinned && term.isEmpty() && pins.isNotEmpty()) {
-        BasicText("Pinned searches", modifier = Modifier.padding(start = 16.dp, top = 6.dp, bottom = 4.dp),
-            style = LocalAppearance.current.typography.xs)
-        val sorted = remember(pins) { pins.sortedWith(String.CASE_INSENSITIVE_ORDER.thenBy { it }) }
-        LazyRow(Modifier.fillMaxWidth(), contentPadding = PaddingValues(horizontal = 12.dp),
-            horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            items(sorted, key = { it }) { saved ->
-                Row(horizontalArrangement = Arrangement.spacedBy(4.dp), verticalAlignment = Alignment.CenterVertically) {
-                    SearchActionChip(saved, onClick = { onSearch(saved) })
-                    SearchActionChip("Unpin", onClick = { toggle(saved) })
-                }
+    val day = it.vfsfitvnm.vimusic.Season.day
+    if(showSeasonal && term.isEmpty() && day in 0..14) {
+        val suggestions=remember(day) { it.vfsfitvnm.vimusic.ui.screens.home.WinterFeed.moods(day) }
+        LazyRow(Modifier.fillMaxWidth(),contentPadding=PaddingValues(horizontal=12.dp,vertical=4.dp),
+            horizontalArrangement=Arrangement.spacedBy(8.dp)) {
+            items(suggestions,key={ it.title }) { mood ->
+                SearchActionChip(mood.title,onClick={ onSearch(mood.query) })
             }
         }
     }
+
 }
 
 /** A contextual, privacy-preserving clipboard action, not a preview of copied content. */
@@ -210,15 +188,6 @@ private fun SearchActionIcon(icon: String, color: Color) {
                     Size(18f*u, 18f*u), style = Stroke(stroke))
                 line(3f, 4f, 3f, 10f); line(3f, 10f, 9f, 10f)
                 line(12f, 7f, 12f, 12f); line(12f, 12f, 16f, 14f)
-            }
-            "pin" -> {
-                val path = Path().apply {
-                    moveTo(9f*u, 3f*u); lineTo(15f*u, 3f*u)
-                    lineTo(15f*u, 9f*u); lineTo(18f*u, 14f*u)
-                    lineTo(6f*u, 14f*u); lineTo(9f*u, 9f*u); close()
-                }
-                drawPath(path, color, style = Stroke(stroke))
-                line(12f, 14f, 12f, 22f)
             }
             else -> {
                 drawRoundRect(color, Offset(5f*u, 5f*u), Size(14f*u, 16f*u),

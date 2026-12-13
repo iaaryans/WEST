@@ -57,6 +57,7 @@ fun WestTogetherDialog(inviteServer: String? = null, inviteCode: String? = null,
     val scope = rememberCoroutineScope()
     val prefs = remember { context.getSharedPreferences("west_together", 0) }
     val room by WestTogether.room.collectAsState()
+    val relay by WestTogether.winterRelay.collectAsState()
     val server = WestTogether.preferredServer
     var nickname by rememberSaveable { mutableStateOf(prefs.getString("nickname", "").orEmpty()) }
     var code by rememberSaveable(inviteCode) { mutableStateOf(inviteCode.orEmpty()) }
@@ -79,6 +80,7 @@ fun WestTogetherDialog(inviteServer: String? = null, inviteCode: String? = null,
         properties = DialogProperties(usePlatformDefaultWidth = false, dismissOnClickOutside = false)) {
         Box(Modifier.fillMaxSize().background(palette.background0)) {
         BrowseBackdrop(Modifier.matchParentSize())
+        it.vfsfitvnm.vimusic.WinterScene(true,room.code,room.connectedMembers)
         Column(Modifier.fillMaxSize().background(palette.background0.copy(alpha = .18f)).imePadding()) {
             Box(Modifier.padding(horizontal = 22.dp, vertical = 14.dp).size(48.dp)
                 .clip(CircleShape).background(palette.glassBrush())
@@ -221,11 +223,15 @@ fun WestTogetherDialog(inviteServer: String? = null, inviteCode: String? = null,
                     Spacer(Modifier.height(12.dp))
                     TogetherCard {
                         BasicText("Members ($connected online · ${room.members.size}/${room.capacity})", style = typography.m.color(palette.text).copy(fontWeight = FontWeight.SemiBold))
+                        if(it.vfsfitvnm.vimusic.Season.day in 0..14 && it.vfsfitvnm.vimusic.Season.motion)
+                            TogetherAction(if(relay) "Throw a snowball" else "Preview snowball · local") { WestTogether.throwSnowball() }
                         room.members.forEach { (id, name) ->
                             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                                 Box(Modifier.size(38.dp).background(palette.accent.copy(alpha = .14f), CircleShape),
                                     contentAlignment = Alignment.Center) {
-                                    BasicText(name.take(1).uppercase(), style = typography.m.color(palette.text))
+                                    if(it.vfsfitvnm.vimusic.Season.day in 0..14)
+                                        it.vfsfitvnm.vimusic.SnowGuest(name.endsWith(" · Host"),id)
+                                    else BasicText(name.take(1).uppercase(), style = typography.m.color(palette.text))
                                 }
                                 Column(Modifier.weight(1f).padding(horizontal = 12.dp)) {
                                     BasicText(name, style = typography.s.color(palette.text))

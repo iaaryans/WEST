@@ -133,6 +133,7 @@ fun OnlineSearch(
         if (isPlaylistUrl) textFieldValue.text.toUri().getQueryParameter("list") else null
     }
 
+    val played = SearchPlays.rows(context.preferences)
     val term = textFieldValue.text.trim()
     val preview = term.isNotBlank() && playlistId == null
     val binder = LocalPlayerServiceBinder.current
@@ -238,9 +239,20 @@ fun OnlineSearch(
                 modifier = Modifier
                     .fillMaxSize()
             ) {
+                if(term.isEmpty() && played.isNotEmpty()) {
+                    items(played,key={ "played/"+it.id }) { song ->
+                        SongItem(song,thumb.px,thumb,Modifier.clickable {
+                            binder?.playSearchResult(song.asMediaItem,played.map { it.asMediaItem })
+                        },trailingContent={
+                            Image(painter=closeIconPainter,contentDescription="Remove from search history",
+                                colorFilter=ColorFilter.tint(colorPalette.textSecondary),
+                                modifier=Modifier.clickable { SearchPlays.remove(context.preferences,song.id) }.padding(12.dp).size(20.dp))
+                        })
+                    }
+                }
                 items(local, key = { "saved/" + it.song.id }) { row ->
                     SongItem(row.song, thumb.px, thumb, Modifier.clickable {
-                        binder?.playSmartQueue(
+                        binder?.playSearchResult(
                             row.song.asMediaItem,
                             local.map { it.song.asMediaItem } + remote.map { it.asMediaItem }
                         )
@@ -251,14 +263,14 @@ fun OnlineSearch(
                 }
                 items(remote.filter { song -> local.none { it.song.id == song.key } }, key = { "online/" + it.key }) { song ->
                     SongItem(song, thumb.px, thumb, Modifier.clickable {
-                        binder?.playSmartQueue(
+                        binder?.playSearchResult(
                             song.asMediaItem,
                             local.map { it.song.asMediaItem } + remote.map { it.asMediaItem }
                         )
                     })
                 }
                 items(
-                    items = history,
+                    items = if(context.preferences.getBoolean(pauseSearchHistoryKey,false)) emptyList() else history,
                     key = SearchQuery::id
                 ) { searchQuery ->
                     Row(

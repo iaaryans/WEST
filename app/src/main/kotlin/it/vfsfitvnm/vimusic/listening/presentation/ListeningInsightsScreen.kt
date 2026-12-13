@@ -229,6 +229,7 @@ private fun ListeningOverviewTab(
             }
         }
 
+        item(key = "winter-memories") { it.vfsfitvnm.vimusic.WinterMemories(colorPalette.text) }
         item(key = "period", contentType = 1) {
             PeriodSelectorRow(
                 viewModel = viewModel,

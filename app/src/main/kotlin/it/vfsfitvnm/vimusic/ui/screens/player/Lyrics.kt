@@ -291,7 +291,11 @@ fun Lyrics(
                             )
                             BasicText(
                                 text = sentence.second,
-                                style = typography.s.medium.color(lineColor),
+                                style = typography.s.medium.color(lineColor).let { base ->
+                                    if(index==synchronizedLyrics.index && it.vfsfitvnm.vimusic.Season.day in 0..14)
+                                        base.copy(shadow=androidx.compose.ui.graphics.Shadow(Color(0xff84d9ff),blurRadius=12f))
+                                    else base
+                                },
                                 modifier = Modifier
                                     .fillMaxWidth()
                                     .padding(vertical = 6.dp, horizontal = 24.dp)

@@ -46,6 +46,7 @@ fun SeekBar(
     scrubberRadius: Dp = 6.dp,
     shape: Shape = RectangleShape,
     drawSteps: Boolean = false,
+    winterPlayback: Boolean = false,
 ) {
     val isDragging = remember {
         MutableTransitionState(false)
@@ -120,6 +121,11 @@ fun SeekBar(
                     center = center.copy(x = scrubberPosition)
                 )
 
+                if(winterPlayback && it.vfsfitvnm.vimusic.Season.day in 0..14) {
+                    val ball=center.copy(x=scrubberPosition)
+                    drawCircle(Color(0xffb1d9ef),7.dp.toPx(),ball)
+                    drawCircle(Color.White,5.7.dp.toPx(),ball.copy(y=ball.y-1.dp.toPx()))
+                }
                 // Pixel bars cannot display millions of time-unit ticks. Prevent
                 // pathological draw loops if a caller enables step markers.
                 if (drawSteps && safeRange != null && safeRange <= 64L) {

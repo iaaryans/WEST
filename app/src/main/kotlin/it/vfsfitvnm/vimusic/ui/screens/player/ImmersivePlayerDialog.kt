@@ -81,6 +81,7 @@ internal fun ImmersivePlayerDialog(
             Box(Modifier.fillMaxSize().background(Brush.verticalGradient(listOf(
                 palette.background0.copy(alpha = 0.48f), palette.background0.copy(alpha = 0.86f)
             ))))
+            it.vfsfitvnm.vimusic.WinterScene()
             Column(
                 modifier = Modifier.fillMaxSize().systemBarsPadding().padding(16.dp),
                 verticalArrangement = Arrangement.SpaceBetween,

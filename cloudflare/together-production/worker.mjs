@@ -84,7 +84,7 @@ export class WestPublicRoom extends DurableObject{
    for(const old of this.ctx.getWebSockets(m.id)){try{old.serializeAttachment({revoked:true});old.close(4001,"replaced");}catch{}}
    this.ctx.acceptWebSocket(server,[m.id]);server.serializeAttachment({memberId:m.id,window:Date.now(),count:0});
    m.offlineUntil=null;s.seq++;await this.persist(s);
-   this.send(server,{type:"welcome",memberId:m.id,room:this.snapshot(s),serverMs:Date.now()});this.publish(s);
+   this.send(server,{type:"welcome",snowRelay:true,memberId:m.id,room:this.snapshot(s),serverMs:Date.now()});this.publish(s);
    return new Response(null,{status:101,webSocket:client});
   }
   return fail(404,"not_found");
@@ -96,6 +96,16 @@ export class WestPublicRoom extends DurableObject{
   if(a.count>60){ws.close(4008,"rate limited");return;}
   if(typeof message!=="string"||new TextEncoder().encode(message).length>LIMIT){ws.close(1009,"too large");return;}
   let f;try{f=JSON.parse(message);}catch{throw new RoomError("invalid_json");}
+  if(f?.type==="snowball"){
+   if(now-(a.lastThrow||0)<1750)return;
+   a.lastThrow=now;ws.serializeAttachment(a);
+   for(const target of this.ctx.getWebSockets()){
+    const member=target.deserializeAttachment();
+    if(member&&!member.revoked&&s.members.some(m=>m.id===member.memberId))
+     this.send(target,{type:"snowball",at:now+250});
+   }
+   return;
+  }
   if(f?.type==="ping"){this.send(ws,{type:"pong",clientMs:Number.isSafeInteger(f.clientMs)?f.clientMs:null,serverMs:now});return;}
   if(f?.type==="sync"){this.send(ws,{type:"state",room:this.snapshot(s)});return;}
   if(f?.type!=="control")throw new RoomError("unsupported_frame");

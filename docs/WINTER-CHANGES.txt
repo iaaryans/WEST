@@ -1,0 +1,19 @@
+M	.github/winter-smoke.sh
+M	.github/workflows/winter.yml
+M	app/build.gradle.kts
+M	app/src/main/kotlin/it/vfsfitvnm/vimusic/Database.kt
+M	app/src/main/kotlin/it/vfsfitvnm/vimusic/MainActivity.kt
+R073	app/src/debug/kotlin/it/vfsfitvnm/vimusic/Winter.kt	app/src/main/kotlin/it/vfsfitvnm/vimusic/Winter.kt
+A	app/src/main/kotlin/it/vfsfitvnm/vimusic/WinterClock.kt
+A	app/src/main/kotlin/it/vfsfitvnm/vimusic/WinterScenes.kt
+M	app/src/main/kotlin/it/vfsfitvnm/vimusic/listening/presentation/ListeningInsightsScreen.kt
+M	app/src/main/kotlin/it/vfsfitvnm/vimusic/sharing/SongShareCard.kt
+M	app/src/main/kotlin/it/vfsfitvnm/vimusic/together/WestTogetherDialog.kt
+M	app/src/main/kotlin/it/vfsfitvnm/vimusic/ui/screens/home/QuickPicks.kt
+M	app/src/main/kotlin/it/vfsfitvnm/vimusic/ui/screens/player/ImmersivePlayerDialog.kt
+D	app/src/release/kotlin/it/vfsfitvnm/vimusic/Winter.kt
+R100	app/src/main/kotlin/it/vfsfitvnm/vimusic/updater/UpdateBackgroundWorker.kt	app/src/standard/kotlin/UpdateBackgroundWorker.kt
+A	app/src/test/kotlin/it/vfsfitvnm/vimusic/WinterClockTest.kt
+A	app/src/winterOffline/AndroidManifest.xml
+A	app/src/winterOffline/kotlin/UpdateBackgroundWorker.kt
+A	docs/WINTER-MOTION.md

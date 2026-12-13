@@ -127,7 +127,7 @@ fun SearchResultScreen(query: String, onSearchAgain: () -> Unit) {
                                         headerContent(button)
                                         saved.forEach { row ->
                                             SongItem(row.song, thumbnailSizePx, thumbnailSizeDp, Modifier.clickable {
-                                                binder?.playSmartQueue(
+                                                binder?.playSearchResult(
                                                     row.song.asMediaItem,
                                                     saved.map { it.song.asMediaItem } + onlineSongResults.map { it.asMediaItem }
                                                 )
@@ -154,7 +154,7 @@ fun SearchResultScreen(query: String, onSearchAgain: () -> Unit) {
                                                     }
                                                 },
                                                 onClick = {
-                                                    binder?.playSmartQueue(
+                                                    binder?.playSearchResult(
                                                         song.asMediaItem,
                                                         saved.map { it.song.asMediaItem } + onlineSongResults.map { it.asMediaItem }
                                                     )
@@ -281,7 +281,7 @@ fun SearchResultScreen(query: String, onSearchAgain: () -> Unit) {
                                                     }
                                                 },
                                                 onClick = {
-                                                    binder?.playSmartQueue(
+                                                    binder?.playSearchResult(
                                                         video.asMediaItem,
                                                         onlineVideoResults.map { it.asMediaItem }
                                                     )

@@ -23,6 +23,10 @@ import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicText
 import androidx.compose.runtime.*
+import it.vfsfitvnm.vimusic.winterLogo
+import it.vfsfitvnm.vimusic.snowCap
+import it.vfsfitvnm.vimusic.Season
+
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -97,6 +101,11 @@ fun QuickPicks(
     val (palette, typography) = LocalAppearance.current
     val binder = LocalPlayerServiceBinder.current
     val menuState = LocalMenuState.current
+    DisposableEffect(Unit) {
+        Season.home=true
+        onDispose { Season.home=false }
+    }
+    val winterDay=Season.day
     val artworkContext = LocalContext.current.applicationContext
     LaunchedEffect(artworkContext) {
         kotlinx.coroutines.delay(1500)
@@ -147,10 +156,39 @@ fun QuickPicks(
     }
 
     val related = relatedPageResult?.getOrNull()
-    val relatedSongs = remember(related) {
+    val originalSongs = remember(related) {
         HomeShelfPolicy.unique(related?.songs.orEmpty().filter {
             it.info?.endpoint?.videoId != null
         }) { it.key }
+    }
+    val winterMoods = remember(winterDay) { WinterFeed.moods(winterDay) }
+    val daily = it.vfsfitvnm.vimusic.WinterCycle.mix(winterDay)
+    var winterSongs by remember(daily) { mutableStateOf(emptyList<Innertube.SongItem>()) }
+    LaunchedEffect(daily,store) {
+        val query = daily?.second ?: return@LaunchedEffect
+        store.awaitIdle()
+        try {
+            winterSongs = it.vfsfitvnm.vimusic.ui.performance.MusicBrowseCache.songs(query)
+        } catch (cancel:kotlinx.coroutines.CancellationException) { throw cancel }
+        catch (_:Exception) { winterSongs = emptyList() }
+    }
+    val fresh = freshFeed.value
+    val taste = tasteFeed.value
+    val seasonal = remember(winterSongs, originalSongs, fresh.songs, taste.songs, discoveryPrefs.muted, recent, trending) {
+        val seen = (originalSongs + fresh.songs + taste.songs).mapTo(hashSetOf()) { it.key }
+        seen.addAll(discoveryPrefs.muted)
+        recent.forEach { seen.add(it.id) }
+        trending?.let { seen.add(it.id) }
+        winterSongs.filter { it.key.isNotBlank() && seen.add(it.key) }.take(10)
+    }
+    val relatedSongs = remember(originalSongs,seasonal) {
+        WinterFeed.mix(originalSongs,seasonal.drop(1).filterIndexed { i,_ -> i%3==0 },1)
+    }
+    val mixedFresh = remember(fresh,seasonal) {
+        fresh.copy(songs=WinterFeed.mix(fresh.songs,seasonal.drop(1).filterIndexed { i,_ -> i%3==1 },2))
+    }
+    val mixedTaste = remember(taste,seasonal) {
+        if(taste.songs.isEmpty()) taste else taste.copy(songs=WinterFeed.mix(taste.songs,seasonal.drop(1).filterIndexed { i,_ -> i%3==2 },1))
     }
     val relatedAlbums = remember(related) { HomeShelfPolicy.unique(
         related?.albums.orEmpty().filter { it.info?.endpoint?.browseId != null }
@@ -218,7 +256,7 @@ fun QuickPicks(
                                 contentDescription = "WEST logo",
                                 modifier = Modifier.widthIn(max = 152.dp)
                                     .fillMaxWidth()
-                                    .height(40.dp),
+                                    .height(40.dp).snowCap().winterLogo(),
                                 alignment = Alignment.CenterStart,
                                 contentScale = ContentScale.Fit
                             )
@@ -247,6 +285,14 @@ fun QuickPicks(
                                     album.authors?.joinToString(", ") { it.name.orEmpty() }.orEmpty(),
                                     album.thumbnail?.url, Color(0xFF69533A), cardWidth,
                                     onClick = { onAlbumClick(album.key) })
+                            }
+                        }
+                        seasonal.firstOrNull()?.let { track ->
+                            item(key="seasonal/"+track.key,contentType="portrait-card") {
+                                PortraitPickCard("Daily surprise  ·  "+daily?.first,track.info?.name.orEmpty(),
+                                    track.authors?.joinToString(", ") { it.name.orEmpty() }.orEmpty(),
+                                    track.thumbnail?.url, Color(winterMoods.first().color),cardWidth,
+                                    onClick = { binder?.playSmartQueue(track.asMediaItem,seasonal.map { it.asMediaItem }) })
                             }
                         }
                         item(key = "station", contentType = "portrait-card") {
@@ -308,14 +354,14 @@ fun QuickPicks(
             // A song/position change no longer recomposes every top-pick and discovery shelf.
             item(key = "continue-listening", contentType = "playing-shelf") { HomeNowPlayingShelf(onOpenPlayer) }
 
-            item(key = "taste-discovery", contentType = "song-shelf") { TasteDiscoverySection(tasteFeed.value, pageWidth) }
+            item(key = "taste-discovery", contentType = "song-shelf") { TasteDiscoverySection(mixedTaste, pageWidth) }
             item(key = "local-intelligence", contentType = "intelligence-shelf") {
                 IntelligenceSection(intelligenceFeed.value, pageWidth, rediscover = false)
             }
             item(key = "forgotten-gems", contentType = "intelligence-shelf") {
                 IntelligenceSection(intelligenceFeed.value, pageWidth, rediscover = true)
             }
-            item(key = "fresh-discoveries", contentType = "song-shelf") { HomeFreshDiscoveries(freshFeed.value, pageWidth) }
+            item(key = "fresh-discoveries", contentType = "song-shelf") { HomeFreshDiscoveries(mixedFresh, pageWidth) }
 
             item(key = "quick-picks-title", contentType = "shelf-title") {
                 HomeShelfTitle(HomeShelfPolicy.QUICK_PICKS)

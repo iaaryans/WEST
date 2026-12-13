@@ -13,6 +13,7 @@ require(westGateway.isEmpty() || Regex("https://[a-z0-9-]+\\.[a-z0-9-]+\\.worker
 // Production rooms use this exact origin. Existing legacy invitations use Render.
 val togetherV2Origin = "https://west-together-production.adarshsingh9025.workers.dev"
 
+val winterOffline = project.hasProperty("westPreview") && project.hasProperty("westOffline")
 android {
     compileSdk = 34
 
@@ -57,6 +58,12 @@ android {
     buildTypes {
         debug {
             val preview = project.hasProperty("westPreview")
+            if (preview && project.hasProperty("westCompact")) {
+                isDebuggable = false
+                isMinifyEnabled = true
+                isShrinkResources = true
+                proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
+            }
             applicationIdSuffix = if (preview) ".winter2026" else ".debug"
             manifestPlaceholders["appName"] = if (preview) "WEST Winter" else "WEST"
         }
@@ -72,6 +79,8 @@ android {
         }
     }
 
+    sourceSets.getByName("main").java.srcDir(if (winterOffline) "src/winterOffline/kotlin" else "src/standard/kotlin")
+    if (winterOffline) sourceSets.getByName("debug").manifest.srcFile("src/winterOffline/AndroidManifest.xml")
     sourceSets.all {
         kotlin.srcDir("src/$name/kotlin")
     }
@@ -122,8 +131,8 @@ kapt {
 }
 
 dependencies {
+    if (!winterOffline) implementation("androidx.work:work-runtime-ktx:2.9.1")
     implementation("com.squareup.okhttp3:okhttp:4.10.0")
-    implementation("androidx.work:work-runtime-ktx:2.9.1")
     implementation(projects.composePersist)
     implementation(projects.composeRouting)
     implementation(projects.composeReordering)

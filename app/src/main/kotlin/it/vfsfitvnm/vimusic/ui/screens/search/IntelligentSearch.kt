@@ -216,7 +216,7 @@ internal fun IntelligentSearch(onSearch: (String)->Unit, sharedInput: String? = 
                                             }
                                             found
                                         }
-                                        player.playSmartQueue(media, alternatives)
+                                        player.playSearchResult(media, alternatives)
                                     }
                                 }
                             })
