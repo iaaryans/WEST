@@ -29,6 +29,14 @@ No account is required for normal listening. Playlists and listening history are
 
 WEST v0.5.29 introduces production Together 2.0 rooms with six-character invitations, shared queues and synchronized playback. See the [production operations notes](docs/together-production-candidate.md).
 
+## Upcoming: WEST v0.5.31 — The Connected Update
+
+*Your music. Your taste. Your world.*
+
+The development candidate (version code 47) introduces redesigned taste setup and account controls, searchable Settings, a 48-hour played-from-Search list, improved playback recovery, and short playlist sharing with branded Together invitations. Optional Google sign-in, isolated library profiles, WEST Cloud playlist/favourite sync and Drive backup are being evaluated in the test package.
+
+The latest application-code Android CI passed. Live sharing routes, production Google authentication and Cloud configuration, signed-device verification, and upstream release approval remain pending. The seasonal Winter experience is disabled; the original launcher icon is retained. This is not a public release. See the [integration and release checklist](docs/WEST-v0.5.31-INTEGRATION.md).
+
 ## Download
 
 | | |
@@ -121,7 +129,7 @@ cd WEST
 ./gradlew --no-daemon -PwestPreview :app:testDebugUnitTest :innertube:test :kugou:test :app:lintDebug :app:assembleDebug
 ```
 
-The debug APK lands in `app/build/outputs/apk/debug/`. `-PwestPreview` builds the preview variant (`.preview` application-ID suffix); omit it for the standard debug variant.
+The debug APK lands in `app/build/outputs/apk/debug/`. `-PwestPreview` builds the preview variant (`.winter2026` application-ID suffix); omit it for the standard debug variant.
 
 Release APKs are built and signed by GitHub Actions: configured pushes and pull requests run the JVM test suite, Android lint, APK compilation and verification. Release-tag workflows build and publish signed, R8-minified APKs; a successful artifact build alone is not a public release.
 
