@@ -26,7 +26,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicText
 import androidx.compose.runtime.*
 import it.vfsfitvnm.vimusic.westWaveform
-import it.vfsfitvnm.vimusic.LocalReducedMotion
+import it.vfsfitvnm.vimusic.ui.components.themed.LocalReducedMotion
 import it.vfsfitvnm.vimusic.Season
 
 import androidx.compose.ui.Alignment
