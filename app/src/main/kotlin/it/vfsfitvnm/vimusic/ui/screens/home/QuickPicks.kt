@@ -242,7 +242,7 @@ fun QuickPicks(
             LocalHomeSinglePageFits provides (pageWidth + 32.dp <= maxWidth)) {
         LazyColumn(
             state = listState,
-            modifier = Modifier.fillMaxSize().background(if (palette.isDark && winterDay !in 0..14) Color.Black else browsePageColor(palette.background0)),
+            modifier = Modifier.fillMaxSize().background(browsePageColor(palette.background0)),
             contentPadding = PaddingValues(
                 top = insets.calculateTopPadding(),
                 bottom = insets.calculateBottomPadding() + 20.dp
