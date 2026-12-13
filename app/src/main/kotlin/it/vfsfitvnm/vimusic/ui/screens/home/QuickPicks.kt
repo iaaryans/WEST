@@ -5,6 +5,7 @@ import it.vfsfitvnm.vimusic.ui.components.themed.browsePageColor
 import it.vfsfitvnm.vimusic.ui.styling.glassSurface
 
 import androidx.compose.foundation.Canvas
+import it.vfsfitvnm.vimusic.WestSync
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.window.Popup
 import it.vfsfitvnm.vimusic.updater.AppUpdateManager
@@ -105,6 +106,12 @@ fun QuickPicks(
         Season.home=true
         onDispose { Season.home=false }
     }
+    val signedIn = WestSync.connected
+    val profileContext = LocalContext.current
+    val account = if (signedIn) com.google.android.gms.auth.api.signin.GoogleSignIn.getLastSignedInAccount(profileContext) else null
+    val listener = profileContext.preferences.getString("west.name",null)?.trim().orEmpty()
+        .ifBlank { account?.givenName.orEmpty() }
+    val stationTitle = if (listener.isBlank()) "Your Station" else "$listener’s Station"
     val winterDay=Season.day
     val artworkContext = LocalContext.current.applicationContext
     LaunchedEffect(artworkContext) {
@@ -229,12 +236,12 @@ fun QuickPicks(
 
     BoxWithConstraints(Modifier.fillMaxSize()) {
         val pageWidth = minOf(maxWidth * 0.88f, 440.dp)
-        val cardWidth = minOf(maxWidth * 0.62f, 280.dp)
+        val cardWidth = minOf(maxWidth * 0.60f, 280.dp)
         CompositionLocalProvider(LocalHomeFeedStore provides store,
             LocalHomeSinglePageFits provides (pageWidth + 32.dp <= maxWidth)) {
         LazyColumn(
             state = listState,
-            modifier = Modifier.fillMaxSize().background(browsePageColor(palette.background0)),
+            modifier = Modifier.fillMaxSize().background(if (palette.isDark && winterDay !in 0..14) Color.Black else browsePageColor(palette.background0)),
             contentPadding = PaddingValues(
                 top = insets.calculateTopPadding(),
                 bottom = insets.calculateBottomPadding() + 20.dp
@@ -271,7 +278,7 @@ fun QuickPicks(
             // The lead shelf uses 3:4 portrait cards with artwork and overlaid labels.
             // Its recommendations come from WEST playback, rather than fake hardcoded songs.
             item(key = "top-picks-title", contentType = "shelf-title") {
-                HomeShelfTitle(HomeShelfPolicy.TOP_PICKS)
+                HomeShelfTitle("Top Picks for You")
             }
             item(key = "top-picks", contentType = "portrait-shelf") {
                 Column(Modifier.fillMaxWidth()) {
@@ -296,7 +303,7 @@ fun QuickPicks(
                             }
                         }
                         item(key = "station", contentType = "portrait-card") {
-                            PortraitPickCard("Made for you", "Your Station", "",
+                            PortraitPickCard("Made for you", stationTitle, "",
                                 null, Color(0xFFE52D63), cardWidth, graphic = "station",
                                 onClick = {
                                     val seed = recents.firstOrNull() ?: trending
@@ -483,7 +490,7 @@ private fun PortraitPickCard(
         Color.Transparent, Color.Transparent, Color.Black.copy(alpha = .82f)
     )) }
     Box(Modifier.width(width).then(pressModifier).aspectRatio(3f / 4f)
-        .clip(RoundedCornerShape(9.dp)).background(color)
+        .clip(RoundedCornerShape(13.dp)).background(color)
         .clickable(interactionSource = pressSource, indication = null, onClick = onClick)) {
         if (graphic != null) {
             Canvas(Modifier.fillMaxSize()) {
@@ -555,7 +562,7 @@ private fun HomeRecentShelf(recents: List<Song>, pages: List<List<Song>>, width:
             }
         }
     }
-    val art = Dimensions.thumbnails.song
+    val art = 44.dp
     val queue = remember<List<androidx.media3.common.MediaItem>>(recents) { recents.map(Song::asMediaItem) }
     HomeSongPages(pages, width, { it.id }) { song ->
         HomeSongRow(song = song, thumbnailSize = art,
@@ -637,8 +644,46 @@ private fun WestHomeActions(onSettings: () -> Unit, onInsights: () -> Unit) {
             modifier = Modifier.padding(12.dp).size(22.dp),
             description = if (state is UpdateUiState.ReadyToInstall) "Install update" else "Download update")
     }
-    IconButton(onClick = onInsights, icon = R.drawable.west_insights,
-        color = palette.text, modifier = Modifier.padding(12.dp).size(22.dp), description = "Listening Insights")
-    IconButton(onClick = onSettings, icon = R.drawable.gear,
-        color = palette.text, modifier = Modifier.padding(12.dp).size(22.dp), description = "Settings")
+    val context = LocalContext.current
+    val connected = WestSync.connected
+    val profile = if (connected) com.google.android.gms.auth.api.signin.GoogleSignIn.getLastSignedInAccount(context) else null
+    val name = context.preferences.getString("west.name",null).orEmpty()
+        .ifBlank { profile?.displayName ?: "Guest" }
+    val login = it.vfsfitvnm.vimusic.ui.screens.settings.rememberWestLogin()
+    var open by remember { mutableStateOf(false) }
+    Box(Modifier.padding(end = if (Season.preview) 30.dp else 0.dp)
+        .size(48.dp).clip(androidx.compose.foundation.shape.CircleShape)
+        .background(palette.text.copy(alpha=.12f)).clickable(onClickLabel="Open profile") { open=true },
+        contentAlignment=Alignment.Center) {
+        BasicText(name.take(1).uppercase(),style=type.s.semiBold)
+        if (profile?.photoUrl != null) coil.compose.AsyncImage(model=profile.photoUrl,
+            contentDescription="Profile", contentScale=ContentScale.Crop,
+            modifier=Modifier.size(40.dp).clip(androidx.compose.foundation.shape.CircleShape))
+    }
+    if (open) androidx.compose.ui.window.Dialog(onDismissRequest={open=false}) {
+        Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(26.dp))
+            .background(palette.background1).padding(18.dp)) {
+            BasicText(name,style=type.l.semiBold,maxLines=1,overflow=TextOverflow.Ellipsis)
+            profile?.email?.let { email ->
+                BasicText(email, style=type.xs.secondary,maxLines=1,overflow=TextOverflow.Ellipsis)
+            }
+            Spacer(Modifier.height(12.dp))
+            val actions = mutableListOf<Pair<String,()->Unit>>()
+            if (it.vfsfitvnm.vimusic.BuildConfig.APPLICATION_ID.endsWith(".winter2026")) {
+                if (connected) {
+                    actions.add("Switch or add account" to {
+                        WestSync.client(context).signOut().addOnSuccessListener { login() }
+                        Unit
+                    })
+                    actions.add("Sign out" to { WestSync.disconnect(context) })
+                } else actions.add("Continue with Google" to login)
+            }
+            actions.add("Listening Insights" to onInsights)
+            actions.add("Settings" to onSettings)
+            actions.forEach { (label, action) ->
+                BasicText(label,style=type.s,modifier=Modifier.fillMaxWidth()
+                    .clickable { open=false; action() }.padding(vertical=14.dp))
+            }
+        }
+    }
 }

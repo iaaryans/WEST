@@ -59,7 +59,7 @@ fun WestTogetherDialog(inviteServer: String? = null, inviteCode: String? = null,
     val room by WestTogether.room.collectAsState()
     val relay by WestTogether.winterRelay.collectAsState()
     val server = WestTogether.preferredServer
-    var nickname by rememberSaveable { mutableStateOf(prefs.getString("nickname", "").orEmpty()) }
+    var nickname by rememberSaveable { mutableStateOf(prefs.getString("nickname", context.getSharedPreferences("preferences" + it.vfsfitvnm.vimusic.LibraryProfile.suffix,0).getString("west.name","")).orEmpty()) }
     var code by rememberSaveable(inviteCode) { mutableStateOf(inviteCode.orEmpty()) }
     var mode by rememberSaveable(inviteCode) { mutableStateOf(if (inviteCode.isNullOrBlank()) "landing" else "join") }
     var capacity by rememberSaveable { mutableStateOf(5) }
