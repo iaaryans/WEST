@@ -53,6 +53,8 @@ jobs:
                   print(issue.get('id'), loc.attrib if loc is not None else '', issue.get('message'))
           PYTHON
           fi
+      - name: Install screenshot tools
+        run: sudo apt-get update -qq && sudo apt-get install -y imagemagick
       - name: Allow runner user to access KVM
         run: sudo setfacl -m u:"$(whoami)":rw /dev/kvm
       - uses: reactivecircus/android-emulator-runner@v2
