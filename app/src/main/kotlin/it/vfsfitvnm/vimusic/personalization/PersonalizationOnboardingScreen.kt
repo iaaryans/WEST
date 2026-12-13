@@ -58,7 +58,8 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.supervisorScope
 
 private val languages = listOf("Hindi", "English", "Punjabi", "Bengali", "Tamil", "Telugu", "Malayalam", "Marathi", "Gujarati", "Kannada", "Japanese", "Korean", "Spanish", "Arabic", "Other")
-private val moods = listOf("Happy", "Sad", "Chill", "Focus", "Workout", "Relax", "Sleep", "Night Drive", "Travel", "Energetic", "Melancholy", "Custom")
+private val moods = listOf("Happy", "Sad", "Chill", "Focus", "Workout", "Relax", "Sleep", "Night Drive", "Travel", "Energetic", "Melancholy", "Custom",
+    "Pop", "Hip-Hop", "Rock", "Indie", "R&B", "Electronic", "Jazz", "Classical", "Lo-fi", "Bollywood", "K-Pop")
 
 /** Full-screen first-run experience. Skipping is supported and does not block playback. */
 @Composable
@@ -185,7 +186,7 @@ internal fun PersonalizationOnboardingScreen(onFinished: () -> Unit) {
             else -> Column(Modifier.weight(1f).fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 Row(Modifier.fillMaxWidth().background(palette.background1, RoundedCornerShape(24.dp)).padding(4.dp),
                     horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                    listOf("Moods", "Songs (optional)").forEachIndexed { index, label ->
+                    listOf("Moods & genres", "Songs (optional)").forEachIndexed { index, label ->
                         val active = showSongs == (index == 1)
                         Box(Modifier.weight(1f).clip(RoundedCornerShape(20.dp))
                             .background(if (active) palette.accent else palette.background1)
@@ -204,7 +205,7 @@ internal fun PersonalizationOnboardingScreen(onFinished: () -> Unit) {
                 else {
                     BasicText("${selectedMoods.size} selected", style = typography.xs.secondary)
                     ChoiceGrid(moods, selectedMoods, { item ->
-                        selectedMoods = if (item in selectedMoods) selectedMoods - item else selectedMoods + item
+                        selectedMoods = if (item in selectedMoods) selectedMoods - item else (selectedMoods + item).take(20)
                     }, Modifier.weight(1f))
                 }
             }

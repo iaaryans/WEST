@@ -14,6 +14,7 @@ import okhttp3.*
 import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.RequestBody.Companion.toRequestBody
 import org.json.JSONObject
+import it.vfsfitvnm.vimusic.utils.preferences
 
 internal object WestSync {
     private const val PREVIEW_CLIENT = "1081724442560-e8pqlahgh7nt4qqg2mnscebbaj1cmefj.apps.googleusercontent.com"
@@ -34,6 +35,8 @@ internal object WestSync {
     var requiresLogin by mutableStateOf(false)
         private set
     var lastSync by mutableStateOf(0L)
+        private set
+    var insightsStatus by mutableStateOf("Waiting for sync")
         private set
     private var retryDriveAfter = 0L
 
@@ -70,6 +73,7 @@ internal object WestSync {
     private fun start(context: Context,id: String) {
         pause()
         connected = true
+        insightsStatus = "Waiting for sync"
         lastSync = prefs(context).getLong("lastSync",0)
         requiresLogin = false
         job = scope.launch {
@@ -118,6 +122,25 @@ internal object WestSync {
                             if (settled && driveReady && driveChecked && now - settings.getLong("lastBackup",0) >= 86400000L) {
                                 retryDriveAfter = now + 900000L
                                 tryDrive { GoogleLibrary(context).backup() }
+                            }
+                            if (settings.getBoolean(InsightsSync.ENABLED,false)) {
+                                insightsStatus = if (context.preferences.getBoolean(InsightsSync.PRIVATE,false)) "Paused for incognito" else try {
+                                    val done = InsightsSync.sync(settings,context.preferences,owner) { body ->
+                                        ensureActive()
+                                        check(settings.getBoolean(InsightsSync.ENABLED,false) && !context.preferences.getBoolean(InsightsSync.PRIVATE,false))
+                                        val req = Request.Builder().url(URL.substringBeforeLast("/") + "/insights")
+                                            .header("Authorization","Bearer $token")
+                                            .post(body.toString().toRequestBody("application/json".toMediaType())).build()
+                                        http.newCall(req).execute().use {
+                                            ensureActive()
+                                            check(it.isSuccessful)
+                                            JSONObject(requireNotNull(it.body).string())
+                                        }
+                                    }
+                                    if (done) "Insights synced" else "Syncing in batches"
+                                } catch (e: CancellationException) {
+                                    throw e
+                                } catch (_: Exception) { "Insights pending · Retrying automatically" }
                             }
                             settled
                         }

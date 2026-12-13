@@ -29,6 +29,12 @@ class ListeningTracker(
     private val preferences: SharedPreferences = appContext.preferences
 
     private var session: PlaybackSession? = null
+    private val privateMode get() = preferences.getBoolean(it.vfsfitvnm.vimusic.InsightsSync.PRIVATE,false)
+    fun discardPrivateSession() {
+        session = null
+        stopHeartbeat()
+        clearSnapshot()
+    }
 
     private val handler = Handler(Looper.getMainLooper())
     private var heartbeatScheduled = false
@@ -45,7 +51,7 @@ class ListeningTracker(
     }
 
     init {
-        recoverOrphanedSession()
+        if (privateMode) clearSnapshot() else recoverOrphanedSession()
         active = this
     }
 
@@ -118,6 +124,7 @@ class ListeningTracker(
     }
 
     private fun beginSession(mediaItem: MediaItem, durationMs: Long = 0L) {
+        if (privateMode) return
         val newSession = PlaybackSession(mediaItem, System.currentTimeMillis())
         if (durationMs > 0) newSession.onDurationKnown(durationMs)
         val duration = player.duration
@@ -135,6 +142,7 @@ class ListeningTracker(
         session = null
         stopHeartbeat()
 
+        if (privateMode) { clearSnapshot(); return }
         current.finalize()
 
         clearSnapshot()
@@ -222,6 +230,7 @@ class ListeningTracker(
 
     private fun persistSnapshot() {
         val current = session ?: return
+        if (privateMode) return
         preferences.edit()
             .putBoolean(KEY_SNAPSHOT_ACTIVE, true)
             .putString(KEY_SNAPSHOT_SONG_ID, current.mediaItem.mediaId)

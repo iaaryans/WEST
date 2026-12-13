@@ -191,6 +191,11 @@ fun PrivacySettings() {
 
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
         SettingsHeader("Privacy & history")
+        var privateListening by rememberPreference(it.vfsfitvnm.vimusic.InsightsSync.PRIVATE, false)
+        SettingsGroup("Listening history") {
+            SwitchSettingEntry("Incognito listening", "Exclude private plays from Insights and pause history sync.",
+                privateListening, { privateListening = it })
+        }
         SettingsGroup("Diagnostics & privacy") {
             SwitchSettingEntry(title = "Optional usage analytics", text = "Off by default. Sends app events and device/app information to Aptabase when enabled.", isChecked = analyticsEnabled, onCheckedChange = { analyticsEnabled = it })
             SwitchSettingEntry(title = "Local crash report", text = "Keep only the latest crash type and stack frames on this device. Nothing is uploaded automatically.", isChecked = crashEnabled, onCheckedChange = { crashEnabled = it; if (!it) { LocalCrashReport.clear(context); reportAvailable = false } })

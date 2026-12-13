@@ -418,6 +418,7 @@ class PlayerService : InvincibleService(), Player.Listener, PlaybackStatsListene
         val mediaItem =
             eventTime.timeline.getWindow(eventTime.windowIndex, Timeline.Window()).mediaItem
 
+        if (privatePlay || privateListening) return
         val totalPlayTimeMs = playbackStats.totalPlayTimeMs
 
         if (totalPlayTimeMs > 5000) {
@@ -442,7 +443,10 @@ class PlayerService : InvincibleService(), Player.Listener, PlaybackStatsListene
         }
     }
 
+    private val privateListening get() = preferences.getBoolean(it.vfsfitvnm.vimusic.InsightsSync.PRIVATE,false)
+    private var privatePlay = false
     override fun onMediaItemTransition(mediaItem: MediaItem?, reason: Int) {
+        privatePlay = privateListening
         maybeRecoverPlaybackError()
         maybeNormalizeVolume()
         maybeProcessRadio()
@@ -450,7 +454,7 @@ class PlayerService : InvincibleService(), Player.Listener, PlaybackStatsListene
         if (mediaItem == null) {
             bitmapProvider.listener?.invoke(null)
         } else {
-            WestAnalytics.trackEvent("song_played")
+            if (!privateListening) WestAnalytics.trackEvent("song_played")
             if (mediaItem.mediaMetadata.artworkUri == bitmapProvider.lastUri) {
                 bitmapProvider.listener?.invoke(bitmapProvider.lastBitmap)
             }
@@ -885,6 +889,11 @@ class PlayerService : InvincibleService(), Player.Listener, PlaybackStatsListene
     }
 
     override fun onSharedPreferenceChanged(sharedPreferences: SharedPreferences, key: String?) {
+        if (key == it.vfsfitvnm.vimusic.InsightsSync.PRIVATE && privateListening) {
+            privatePlay = true
+            pendingSearch = null
+            if (::listeningTracker.isInitialized) listeningTracker.discardPrivateSession()
+        }
         if(key=="pauseSearchHistory" || (key=="search.plays.v2" && !sharedPreferences.contains(key))) pendingSearch=null
         if (key in studioDspKeys) { refreshStudioDsp(); return }
         when (key) {
@@ -1259,7 +1268,7 @@ class PlayerService : InvincibleService(), Player.Listener, PlaybackStatsListene
 
         fun playSearchResult(selected:MediaItem,results:List<MediaItem>) {
             playSmartQueue(selected,results)
-            if(player.currentMediaItem?.mediaId==selected.mediaId &&
+            if(!privateListening && player.currentMediaItem?.mediaId==selected.mediaId &&
                 !preferences.getBoolean(it.vfsfitvnm.vimusic.utils.pauseSearchHistoryKey,false)) {
                 if(player.isPlaying) it.vfsfitvnm.vimusic.ui.screens.search.SearchPlays.record(preferences,selected)
                 else pendingSearch=selected

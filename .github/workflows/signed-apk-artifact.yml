@@ -1,7 +1,7 @@
 name: WEST Signed APK Artifact
 on:
   push:
-    branches: [release/v0.5.32-candidate]
+    branches: [release/v0.5.32-insights]
   workflow_dispatch:
 permissions:
   contents: read
@@ -46,7 +46,7 @@ jobs:
           WEST_CLOUD_GOOGLE_CLIENT_ID: "1081724442560-e8pqlahgh7nt4qqg2mnscebbaj1cmefj.apps.googleusercontent.com"
           WEST_CLOUD_PRODUCTION_URL: "https://west-cloud-production.adarshsingh9025.workers.dev"
           WEST_GATEWAY_URL: ${{ vars.WEST_GATEWAY_URL }}
-        run: ./gradlew --no-daemon --stacktrace :app:assembleRelease
+        run: ./gradlew --no-daemon --stacktrace :app:testDebugUnitTest :app:assembleRelease
       - name: Verify signed release
         shell: bash
         run: |
@@ -77,3 +77,4 @@ jobs:
           path: dist/
           if-no-files-found: error
           retention-days: 14
+
