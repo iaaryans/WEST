@@ -41,6 +41,18 @@ jobs:
             SHA256.txt
           retention-days: 7
       - run: bash gradlew --continue -PwestPreview -PwestCompact :app:testDebugUnitTest :app:lintDebug
+      - name: Report lint errors
+        if: always()
+        run: |
+          if [ -f app/build/reports/lint-results-debug.xml ]; then
+            python3 - <<'PYTHON'
+          import xml.etree.ElementTree as ET
+          for issue in ET.parse('app/build/reports/lint-results-debug.xml').iter('issue'):
+              if issue.get('severity') in ('Error', 'Fatal'):
+                  loc = issue.find('location')
+                  print(issue.get('id'), loc.attrib if loc is not None else '', issue.get('message'))
+          PYTHON
+          fi
       - name: Allow runner user to access KVM
         run: sudo setfacl -m u:"$(whoami)":rw /dev/kvm
       - uses: reactivecircus/android-emulator-runner@v2

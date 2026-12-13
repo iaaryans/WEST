@@ -169,7 +169,7 @@ internal fun WinterMemories(color:Color) {
     if(Season.day in 0..14 || plays.isNotEmpty() || ctx.getSharedPreferences("winter26",0).contains("capsule"))
         BasicText("Winter passport  ·  Stories & gifts  ›",Modifier.fillMaxWidth().clickable { Frost.open=true }.padding(18.dp),style=TextStyle(color=color,fontSize=16.sp))
     if(plays.isEmpty()) return
-    val summary=remember(plays) {
+    val summary = remember<String>(plays, split) {
         val top=plays.groupBy { it.songId }.values.maxByOrNull { it.size }?.first()?.title
         val artist=plays.filter { !it.artistsText.isNullOrBlank() }.groupBy { it.artistsText }.maxByOrNull { it.value.sumOf { p -> p.playTime } }?.key
         buildString {
