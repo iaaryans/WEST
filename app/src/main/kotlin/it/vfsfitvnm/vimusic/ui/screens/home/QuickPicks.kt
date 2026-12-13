@@ -25,8 +25,8 @@ import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicText
 import androidx.compose.runtime.*
-import it.vfsfitvnm.vimusic.winterLogo
-import it.vfsfitvnm.vimusic.snowCap
+import it.vfsfitvnm.vimusic.westWaveform
+import it.vfsfitvnm.vimusic.LocalReducedMotion
 import it.vfsfitvnm.vimusic.Season
 
 import androidx.compose.ui.Alignment
@@ -256,18 +256,7 @@ fun QuickPicks(
                         // Compact, tightly cropped theme-aware wordmark. Both variants
                         // retain WEST's red wave, with no extra tagline on Home.
                         Column(modifier = Modifier.weight(1f)) {
-                            Image(
-                                painter = painterResource(
-                                    if (palette.isDark) R.drawable.west_logo_wordmark_dark
-                                    else R.drawable.west_logo_wordmark_light
-                                ),
-                                contentDescription = "WEST logo",
-                                modifier = Modifier.widthIn(max = 152.dp)
-                                    .fillMaxWidth()
-                                    .height(40.dp).snowCap().winterLogo(),
-                                alignment = Alignment.CenterStart,
-                                contentScale = ContentScale.Fit
-                            )
+                            HomeWordmark(palette.isDark, binder?.player)
                         }
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             WestHomeActions(onSettings, onInsights)
@@ -653,8 +642,7 @@ private fun WestHomeActions(onSettings: () -> Unit, onInsights: () -> Unit) {
         .ifBlank { profile?.displayName ?: "Guest" }
     val login = it.vfsfitvnm.vimusic.ui.screens.settings.rememberWestLogin()
     var open by remember { mutableStateOf(false) }
-    Box(Modifier.padding(end = if (Season.preview) 30.dp else 0.dp)
-        .size(48.dp).clip(androidx.compose.foundation.shape.CircleShape)
+    Box(Modifier.size(48.dp).clip(androidx.compose.foundation.shape.CircleShape)
         .background(palette.text.copy(alpha=.12f)).clickable(onClickLabel="Open profile") { open=true },
         contentAlignment=Alignment.Center) {
         BasicText(name.take(1).uppercase(),style=type.s.semiBold)
@@ -716,4 +704,29 @@ private fun AccountMenuRow(label: String, icon: Int, action: () -> Unit) {
             colorFilter = androidx.compose.ui.graphics.ColorFilter.tint(palette.text))
         BasicText(label, style = type.s)
     }
+}
+
+@Composable
+private fun HomeWordmark(dark: Boolean, player: Player?) {
+    var playing by remember(player) { mutableStateOf(player?.isPlaying == true) }
+    player?.DisposableListener {
+        object : Player.Listener {
+            override fun onIsPlayingChanged(isPlaying: Boolean) { playing = isPlaying }
+        }
+    }
+    val animate = playing && Season.foreground && !LocalReducedMotion.current
+    var phase by remember { mutableStateOf(0f) }
+    LaunchedEffect(animate) {
+        if (animate) {
+            val start = withFrameNanos { it }
+            while (true) withFrameNanos { phase = (it - start) / 1_000_000_000f }
+        }
+    }
+    Image(
+        painterResource(if (dark) R.drawable.west_logo_wordmark_dark else R.drawable.west_logo_wordmark_light),
+        contentDescription = "WEST logo",
+        modifier = Modifier.widthIn(max = 152.dp).fillMaxWidth().height(40.dp).westWaveform(animate) { phase },
+        alignment = Alignment.CenterStart,
+        contentScale = ContentScale.Fit
+    )
 }

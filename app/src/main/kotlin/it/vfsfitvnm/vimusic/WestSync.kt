@@ -24,6 +24,8 @@ internal object WestSync {
     private var job: Job? = null
     var connected by mutableStateOf(false)
     private val driveScope = com.google.android.gms.common.api.Scope(GoogleLibrary.DRIVE)
+    var status by mutableStateOf("Waiting to sync")
+        private set
     private var retryDriveAfter = 0L
 
     fun client(context: Context) = GoogleSignIn.getClient(context, GoogleSignInOptions
@@ -37,6 +39,7 @@ internal object WestSync {
         pause()
         prefs(context).edit().remove("active").apply()
         connected = false
+        status = "Waiting to sync"
         client(context).signOut().addOnCompleteListener { LibraryProfile.select(context,null) }
     }
 
@@ -57,14 +60,15 @@ internal object WestSync {
         job = scope.launch {
             while (isActive) {
                 try {
+                    status = "Syncing library…"
                     val account = withContext(Dispatchers.IO) {
                         com.google.android.gms.tasks.Tasks.await(client(context).silentSignIn())
                     }
                     check(account.id == id)
                     val token = requireNotNull(account.idToken)
-                    withContext(Dispatchers.IO) {
+                    val complete = withContext(Dispatchers.IO) {
                         mutex.withLock {
-                            val remote = request(token,null)
+                            val remote = requireNotNull(request(token,null))
                             ensureActive()
                             val settings = prefs(context)
                             val owner = remote.getString("id")
@@ -79,21 +83,24 @@ internal object WestSync {
                                 GoogleLibrary(context).restore()
                             })
                             ensureActive()
-                            CloudLibrary.sync(settings,remote) { body ->
+                            val settled = CloudLibrary.sync(settings,remote) { body ->
                                 ensureActive()
                                 request(token,body.put("owner",owner))
                             }
                             ensureActive()
-                            settings.edit().putLong("lastSync", now).apply()
-                            if (driveReady && driveChecked && now - settings.getLong("lastBackup",0) >= 86400000L) {
+                            if (settled) settings.edit().putLong("lastSync", now).apply()
+                            if (settled && driveReady && driveChecked && now - settings.getLong("lastBackup",0) >= 86400000L) {
                                 retryDriveAfter = now + 900000L
                                 tryDrive { GoogleLibrary(context).backup() }
                             }
+                            settled
                         }
                     }
+                    status = if (complete) "Library synced" else "Library changes pending"
                 } catch (cancel: CancellationException) {
                     throw cancel
                 } catch (error: Exception) {
+                    status = "Sync pending · Retrying automatically"
                     android.util.Log.w("WestSync","Retrying library sync: " + error.javaClass.simpleName)
                 }
                 delay(60000)
@@ -114,10 +121,11 @@ internal object WestSync {
         }
     }
 
-    private fun request(token: String, item: JSONObject?): JSONObject {
+    private fun request(token: String, item: JSONObject?): JSONObject? {
         val builder = Request.Builder().url(URL).header("Authorization","Bearer $token")
         if (item != null) builder.put(item.toString().toRequestBody("application/json".toMediaType()))
         return http.newCall(builder.build()).execute().use {
+            if (item != null && it.code == 409) return null
             check(it.isSuccessful)
             JSONObject(requireNotNull(it.body).string())
         }

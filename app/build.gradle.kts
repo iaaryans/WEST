@@ -65,7 +65,7 @@ android {
                 proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
             }
             applicationIdSuffix = if (preview) ".winter2026" else ".debug"
-            manifestPlaceholders["appName"] = if (preview) "WEST Winter" else "WEST"
+            manifestPlaceholders["appName"] = "WEST"
         }
 
         release {

@@ -456,8 +456,6 @@ class MainActivity : ComponentActivity(), PersistMapOwner {
                             .align(Alignment.BottomCenter)
                     )
 
-                    WinterLayer(this@MainActivity, binder?.player, bottomDp, browseDockLift, playerBottomSheetState.value,
-                        playerBottomSheetState.isExpanded, reducedMotion, lowRamDevice, appearance.colorPalette.isDark)
                     BottomSheetMenu(
                         state = LocalMenuState.current,
                         modifier = Modifier

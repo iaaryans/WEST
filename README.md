@@ -55,7 +55,7 @@ Already installed? The in-app updater detects new releases automatically — see
 - **WEST Intelligence** — on-device recommendations built from your taste profile, listening history, favorites and feedback. Ranking runs on-device; online catalog lookups and optional network features still contact their respective services.
 - **First-launch personalization** — pick languages, favorite artists, songs and moods to cold-start your recommendations (fully skippable, editable later).
 - **Timed mixes** — duration-bounded mixes assembled from your library, with remix and ending options.
-- **Search** — online catalog search with suggestions, saved and pinned queries, library and listening-history search, and voice input.
+- **Search** — online catalog search with suggestions, recent queries and songs played from Search (48-hour history), library and listening-history search, and voice input.
 
 ### Playback
 
@@ -72,7 +72,7 @@ Already installed? The in-app updater detects new releases automatically — see
 - Favorites, local playlists, albums and artists, with drag-to-reorder.
 - **Spotify playlist import** — paste a public playlist link and WEST matches every track to YouTube Music automatically.
 - **Branded song share cards** — every share generates a 1080 × 1350 PNG card with artwork, title, artist and a public track link.
-- **Playlist sharing** — send the full track list with YouTube Music links via the Android share sheet.
+- **Playlist sharing** — share a WEST playlist link or portable playlist file via the Android share sheet.
 - Full database backup and restore from Settings.
 
 ### Insights and Wrapped

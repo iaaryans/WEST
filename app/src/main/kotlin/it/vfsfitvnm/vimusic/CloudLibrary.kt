@@ -31,7 +31,8 @@ internal object CloudLibrary {
         return id
     }
 
-    fun sync(prefs: SharedPreferences, remote: JSONObject, send: (JSONObject) -> JSONObject) {
+    fun sync(prefs: SharedPreferences, remote: JSONObject, send: (JSONObject) -> JSONObject?): Boolean {
+        var complete = true
         val room = DatabaseInitializer.Instance
         val db = room.openHelper.writableDatabase
         val local = mutableMapOf<String,JSONObject>()
@@ -74,11 +75,25 @@ internal object CloudLibrary {
                     val update = JSONObject().put("kind",kind).put("record_id",id)
                         .put("revision",revision).put("operation",hash("$key/$revision/$fingerprint"))
                         .put("payload",here ?: JSONObject.NULL)
-                    version = send(update).getLong("revision")
-                } else if (changed && previous > 0L) {
-                    error("Concurrent library edits")
+                    val response = send(update)
+                    if (response == null) {
+                        complete = false
+                        continue
+                    }
+                    version = response.getLong("revision")
                 } else {
                     room.runInTransaction(Runnable {
+                        if (changed && previous > 0L && here != null && kind == "playlist") {
+                            val original = ids.getValue(key)
+                            val copy = Database.insert(Playlist(name = here.getString("name") + " (local edits)"))
+                            check(copy > 0)
+                            db.execSQL(
+                                "INSERT INTO SongPlaylistMap(songId,playlistId,position) " +
+                                    "SELECT songId,?,position FROM SongPlaylistMap WHERE playlistId=?",
+                                arrayOf<Any>(copy, original)
+                            )
+                            complete = false
+                        }
                         if (kind == "favourite") {
                             if (there != null) check(restoreSong(there.getJSONArray("song")) == id)
                             db.execSQL("UPDATE Song SET likedAt=? WHERE id=?",
@@ -109,5 +124,6 @@ internal object CloudLibrary {
             }
             check(prefs.edit().putLong("rev:$key",version).putString("hash:$key",hash(synced.toString())).commit())
         }
+        return complete
     }
 }

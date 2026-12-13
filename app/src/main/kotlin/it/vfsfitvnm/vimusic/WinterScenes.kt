@@ -21,8 +21,8 @@ import kotlin.math.*
 import kotlinx.coroutines.delay
 
 internal object Season {
-    val preview = BuildConfig.APPLICATION_ID.endsWith(".winter2026")
-    var day by mutableStateOf(if(preview) 0 else WinterClock.dayAt(java.time.LocalDateTime.now()))
+    const val preview = false
+    var day by mutableStateOf(-1)
     var phase by mutableStateOf(0f)
     var foreground by mutableStateOf(false)
     var motion by mutableStateOf(true)
@@ -46,8 +46,8 @@ internal object Season {
 private val barEdges = intArrayOf(685,732,775,818,866,917)
 private val barCenters = intArrayOf(123,122,119,118,119)
 
-internal fun Modifier.winterLogo() = drawWithContent {
-    if (!Season.playing || !Season.motion || !Season.foreground || Season.day !in 0..14) {
+internal fun Modifier.westWaveform(playing: Boolean, seconds: () -> Float) = drawWithContent {
+    if (!playing) {
         drawContent()
         return@drawWithContent
     }
@@ -56,9 +56,9 @@ internal fun Modifier.winterLogo() = drawWithContent {
     val y = (size.height-220*unit)/2f
     // Draw the letters exactly once, at the same position as the paused image.
     clipRect(right=x+barEdges.first()*unit) { this@drawWithContent.drawContent() }
-    val seconds=Season.phase
+    val phase = seconds()
     for(i in barCenters.indices) {
-        val factor = WaveMotion.height(i,seconds)
+        val factor = WaveMotion.height(i,phase)
         clipRect(left=x+barEdges[i]*unit,right=x+barEdges[i+1]*unit) {
             scale(1f,factor,Offset(x,y+barCenters[i]*unit)) {
                 this@drawWithContent.drawContent()
