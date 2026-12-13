@@ -16,7 +16,6 @@ import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
-import it.vfsfitvnm.vimusic.ui.screens.settings.westSyncNotice
 import androidx.compose.foundation.background
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.clickable
@@ -689,7 +688,6 @@ private fun WestHomeActions(onSettings: () -> Unit, onInsights: () -> Unit) {
                         if (connected) WestSync.client(context).signOut().addOnSuccessListener { login() }
                         else login()
                     }
-                    BasicText(westSyncNotice, style = type.xs.secondary, modifier = Modifier.padding(vertical = 6.dp))
                 }
                 if (!WestSync.available) {
                     BasicText("WEST Cloud is not available in this build. Your library stays on this device.", style = type.xs.secondary, modifier = Modifier.padding(vertical = 8.dp))
