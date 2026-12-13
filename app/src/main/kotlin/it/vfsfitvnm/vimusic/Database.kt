@@ -523,7 +523,7 @@ abstract class DatabaseInitializer protected constructor() : RoomDatabase() {
         operator fun invoke() {
             if (!::Instance.isInitialized) {
                 Instance = Room
-                    .databaseBuilder(this@Context, DatabaseInitializer::class.java, "data.db")
+                    .databaseBuilder(this@Context, DatabaseInitializer::class.java, "data" + LibraryProfile.suffix + ".db")
                     .addMigrations(
                         From8To9Migration(),
                         From10To11Migration(),

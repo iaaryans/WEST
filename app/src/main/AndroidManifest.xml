@@ -46,6 +46,8 @@
         android:roundIcon="@mipmap/ic_launcher_round"
         android:supportsRtl="false"
         android:theme="@style/Theme.ViMusic.NoActionBar">
+        <activity android:name=".LibraryRestart" android:exported="false"
+            android:process=":libraryRestart" android:excludeFromRecents="true" />
 
         <activity
             android:name=".MainActivity"

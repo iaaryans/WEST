@@ -26,9 +26,9 @@ internal object WestSync {
     var message by mutableStateOf("Continue with Google · Sync playlists and favourites")
 
     fun client(context: Context) = GoogleSignIn.getClient(context, GoogleSignInOptions
-        .Builder(GoogleSignInOptions.DEFAULT_SIGN_IN).requestIdToken(CLIENT).build())
+        .Builder(GoogleSignInOptions.DEFAULT_SIGN_IN).requestEmail().requestIdToken(CLIENT).build())
 
-    private fun prefs(context: Context) = context.getSharedPreferences("west-cloud",0)
+    internal fun prefs(context: Context) = context.getSharedPreferences("west-cloud" + LibraryProfile.suffix,0)
 
     fun pause() { job?.cancel() }
 
@@ -36,8 +36,7 @@ internal object WestSync {
         pause()
         prefs(context).edit().remove("active").apply()
         connected = false
-        client(context).signOut()
-        message = "Sync paused · Sign in again with the same account"
+        client(context).signOut().addOnCompleteListener { LibraryProfile.select(context,null) }
     }
 
     fun resume(context: Context) {
@@ -47,21 +46,15 @@ internal object WestSync {
 
     fun connect(context: Context, account: GoogleSignInAccount) {
         val id = account.id ?: return
-        val settings = prefs(context)
-        if (settings.getString("owner",id) != id) {
-            disconnect(context)
-            message = "This test library belongs to another account"
-            return
-        }
-        settings.edit().putString("active",id).apply()
-        start(context.applicationContext,id)
+        pause()
+        LibraryProfile.select(context,id)
     }
 
     private fun start(context: Context,id: String) {
         pause()
         connected = true
         job = scope.launch {
-            message = "Syncing library · Tap to disconnect"
+            message = "Syncing library · Manage account"
             while (isActive) {
                 try {
                     val account = withContext(Dispatchers.IO) {
@@ -83,11 +76,17 @@ internal object WestSync {
                             }
                         }
                     }
-                    message = "Library synced · Tap to disconnect"
+                    prefs(context).edit().putLong("lastSync",System.currentTimeMillis()).apply()
+                    message = "Library synced · Manage account"
+                    val options = prefs(context)
+                    if (options.getBoolean("daily",false) &&
+                        System.currentTimeMillis()-options.getLong("lastBackup",0) >= 86400000L) {
+                        withContext(Dispatchers.IO) { GoogleLibrary(context,GoogleLibrary.DRIVE).backup() }
+                    }
                 } catch (cancel: CancellationException) {
                     throw cancel
                 } catch (error: Exception) {
-                    message = "Sync pending · Retrying automatically · Tap to disconnect"
+                    message = "Sync pending · Retrying automatically · Manage account"
                 }
                 delay(60000)
             }

@@ -17,6 +17,8 @@ class MainApplication : Application(), ImageLoaderFactory {
     override fun onCreate() {
         super.onCreate()
         it.vfsfitvnm.vimusic.utils.LocalCrashReport.install(this)
+        if (android.os.Build.VERSION.SDK_INT >= 28 && Application.getProcessName().endsWith(":libraryRestart")) return
+        LibraryProfile.load(this)
         DatabaseInitializer()
         MusicBrowseCache.initialize(this)
         WestAnalytics.initialize(this, "A-EU-0738338387")

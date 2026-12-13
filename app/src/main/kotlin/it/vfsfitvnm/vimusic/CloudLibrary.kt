@@ -9,7 +9,7 @@ import java.util.UUID
 
 internal object CloudLibrary {
     private fun hash(value: String) = UUID.nameUUIDFromBytes(value.toByteArray()).toString()
-    private fun songs(db: SupportSQLiteDatabase, playlist: Long? = null): JSONArray {
+    internal fun songs(db: SupportSQLiteDatabase, playlist: Long? = null): JSONArray {
         val sql = "SELECT s.id,s.title,s.artistsText,s.durationText,s.thumbnailUrl FROM Song s " +
             if (playlist == null) "WHERE s.likedAt IS NOT NULL" else
                 "JOIN SongPlaylistMap m ON s.id=m.songId WHERE m.playlistId=$playlist ORDER BY m.position"
@@ -24,7 +24,7 @@ internal object CloudLibrary {
         return result
     }
 
-    private fun restoreSong(row: JSONArray): String {
+    internal fun restoreSong(row: JSONArray): String {
         fun opt(index: Int) = if (row.isNull(index)) null else row.getString(index)
         val id = row.getString(0)
         Database.insert(Song(id,row.getString(1),opt(2),opt(3),opt(4)))

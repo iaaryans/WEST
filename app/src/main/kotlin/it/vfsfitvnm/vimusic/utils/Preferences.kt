@@ -60,7 +60,7 @@ inline fun <reified T : Enum<T>> SharedPreferences.Editor.putEnum(
     putString(key, value.name)
 
 val Context.preferences: SharedPreferences
-    get() = getSharedPreferences("preferences", Context.MODE_PRIVATE)
+    get() = getSharedPreferences("preferences" + it.vfsfitvnm.vimusic.LibraryProfile.suffix, Context.MODE_PRIVATE)
 
 @Composable
 fun rememberPreference(key: String, defaultValue: Boolean): MutableState<Boolean> {
