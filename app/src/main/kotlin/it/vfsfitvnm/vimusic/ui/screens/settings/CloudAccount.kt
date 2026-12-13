@@ -39,8 +39,8 @@ internal fun rememberWestLogin(onSuccess: () -> Unit = {}): () -> Unit {
 @Composable
 internal fun CloudAccount() {
     if (!WestSync.available) {
-        SettingsEntry("Guest", "Your library remains on this device")
-        SettingsEntry("WEST Cloud", "Not available in this build. Local listening is unaffected.")
+        SettingsEntry("Guest", "Your library remains on this device", onClick = null)
+        SettingsEntry("WEST Cloud", "Not available in this build. Local listening is unaffected.", onClick = null)
         return
     }
     val context = LocalContext.current
