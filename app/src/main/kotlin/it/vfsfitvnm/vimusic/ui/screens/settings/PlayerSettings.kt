@@ -22,6 +22,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import it.vfsfitvnm.vimusic.LocalPlayerAwareWindowInsets
 import it.vfsfitvnm.vimusic.LocalPlayerServiceBinder
+import it.vfsfitvnm.vimusic.audio.audioFormatLabel
+import it.vfsfitvnm.vimusic.audio.rememberAudioFormat
 import it.vfsfitvnm.vimusic.ui.components.themed.Header
 import it.vfsfitvnm.vimusic.ui.styling.LocalAppearance
 import it.vfsfitvnm.vimusic.utils.isAtLeastAndroid6
@@ -99,7 +101,14 @@ fun PlayerSettings() {
             }
         })
 
+        val format = binder?.player?.let { rememberAudioFormat(it) }
+        val description = format?.let(::audioFormatLabel).orEmpty()
         SettingsGroup("Audio") {
+            SettingsEntry(
+                title = "Current audio stream",
+                text = description.ifBlank { "Play a song to see its format" },
+                onClick = null
+            )
 
             SwitchSettingEntry(
                 title = "Skip silence",

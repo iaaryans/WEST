@@ -128,7 +128,7 @@ private fun SettingsOverview(sections: List<String>, hints: List<String>, naviga
     val accountsVisible = BuildConfig.APPLICATION_ID.endsWith(".winter2026") &&
         matches("Account & integrations Google profile login sign in switch sign out", account?.email.orEmpty())
     val togetherVisible = matches("WEST Together", "Listen with friends in a shared session")
-    val audio = matches(sections[0], hints[0], "Audio quality, equalizer, volume, Dolby Atmos, playback, queue")
+    val audio = matches(sections[0], hints[0], "Audio quality, current audio stream, codec, sample rate, bitrate, equalizer, volume, Dolby Atmos, playback, queue")
     val storage = matches(sections[2], hints[2], "Downloads, cache, backup, export, restore")
     val general = listOf(1, 3, 4, 5).filter { matches(sections[it], hints[it]) }
 
