@@ -18,8 +18,16 @@ internal fun rememberWestLogin(onSuccess: () -> Unit = {}): () -> Unit {
         if (result.isSuccessful) {
             WestSync.connect(context, result.result)
             onSuccess()
-        } else if (it.resultCode != android.app.Activity.RESULT_CANCELED) {
-            Toast.makeText(context,"Google sign-in unavailable. Please retry.",Toast.LENGTH_SHORT).show()
+        } else {
+            val code = (result.exception as? com.google.android.gms.common.api.ApiException)?.statusCode
+            if (code != 12501 && code != 16) {
+                val reason = when (code) {
+                    10 -> "Check the app package and signing certificate in Google OAuth."
+                    7 -> "Check your network and retry."
+                    else -> "Please retry."
+                }
+                Toast.makeText(context, "Google sign-in failed (${code ?: "unknown"}). $reason", Toast.LENGTH_LONG).show()
+            }
         }
     }
     return {
@@ -27,7 +35,7 @@ internal fun rememberWestLogin(onSuccess: () -> Unit = {}): () -> Unit {
             Toast.makeText(context, "WEST Cloud is not available in this build.", Toast.LENGTH_SHORT).show()
         } else {
             android.app.AlertDialog.Builder(context)
-                .setTitle("Connect to WEST Cloud")
+                .setTitle(if (BuildConfig.APPLICATION_ID.endsWith(".winter2026")) "Connect to WEST TEST cloud" else "Connect to WEST Cloud")
                 .setMessage("Your selected account will sync playlists, favourites and song metadata with WEST Cloud. Listening history, downloads and settings remain local. Continue only with your own Google account.")
                 .setNegativeButton("Cancel", null)
                 .setPositiveButton("Continue") { _, _ -> launcher.launch(WestSync.client(context).signInIntent) }
