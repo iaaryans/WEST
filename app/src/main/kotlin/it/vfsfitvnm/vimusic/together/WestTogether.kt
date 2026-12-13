@@ -638,6 +638,8 @@ object WestTogether {
                     if (generation != attempt || socket != ws) { ws.cancel(); return@launch }
                     correction?.cancel()
                     correction = scope.launch {
+                        partyClock.resetNetwork()
+                        mutable.value = mutable.value.copy(latencyMs = null)
                         sampleClock()
                         var lastPing = SystemClock.elapsedRealtime()
                         var lastTick = lastPing
@@ -650,7 +652,8 @@ object WestTogether {
                                 ws.cancel()
                                 break
                             }
-                            if (now - lastPing >= 5000L) {
+                            if (now - lastPing >= 5000L && clockBatch?.isActive != true) {
+                                partyClock.sentHeartbeat(now)
                                 send(JSONObject().put("type", "ping").put("clientMs", now).put("coordinatedStart", true).put("rttMs", mutable.value.latencyMs))
                                 player?.let { p -> if (PartySyncPolicy.validPosition(p.currentPosition, p.duration)) send(JSONObject().put("type", "report")
                                     .put("positionMs", p.currentPosition).put("isPlaying", p.isPlaying)
@@ -752,6 +755,11 @@ object WestTogether {
             "pong" -> {
                 val now = SystemClock.elapsedRealtime()
                 val then = frame.optLong("clientMs")
+                partyClock.heartbeatRtt(then, now)?.let { delayMs ->
+                    if (clockSynced) mutable.value = mutable.value.copy(latencyMs = delayMs)
+                    else if (clockBatch?.isActive != true) sampleClock()
+                    return
+                }
                 val sample = partyClock.receive(then, now, frame.optLong("serverMs")) ?: return
                 val changed = !clockSynced || abs(offset - sample.offset) >= 20L
                 offset = sample.offset

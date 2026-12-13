@@ -7,7 +7,6 @@ import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.platform.LocalContext
 import com.google.android.gms.auth.api.signin.GoogleSignIn
-import it.vfsfitvnm.vimusic.BuildConfig
 import it.vfsfitvnm.vimusic.WestSync
 
 @Composable
@@ -18,16 +17,34 @@ internal fun rememberWestLogin(onSuccess: () -> Unit = {}): () -> Unit {
         if (result.isSuccessful) {
             WestSync.connect(context, result.result)
             onSuccess()
-        } else if (it.resultCode != android.app.Activity.RESULT_CANCELED) {
-            Toast.makeText(context,"Google sign-in unavailable. Please retry.",Toast.LENGTH_SHORT).show()
+        } else {
+            val code = (result.exception as? com.google.android.gms.common.api.ApiException)?.statusCode
+            if (code != 12501 && code != 16) {
+                val reason = when (code) {
+                    10 -> "Check the app package and signing certificate in Google OAuth."
+                    7 -> "Check your network and retry."
+                    else -> "Please retry."
+                }
+                Toast.makeText(context, "Google sign-in failed (${code ?: "unknown"}). $reason", Toast.LENGTH_LONG).show()
+            }
         }
     }
-    return { launcher.launch(WestSync.client(context).signInIntent) }
+    return {
+        if (!WestSync.available) {
+            Toast.makeText(context, "WEST Cloud is not available in this build.", Toast.LENGTH_SHORT).show()
+        } else {
+            launcher.launch(WestSync.client(context).signInIntent)
+        }
+    }
 }
 
 @Composable
 internal fun CloudAccount() {
-    if (!BuildConfig.APPLICATION_ID.endsWith(".winter2026")) return
+    if (!WestSync.available) {
+        SettingsEntry("Guest", "Your library remains on this device", onClick = null)
+        SettingsEntry("WEST Cloud", "Not available in this build. Local listening is unaffected.", onClick = null)
+        return
+    }
     val context = LocalContext.current
     var expanded by rememberSaveable { mutableStateOf(false) }
     val login = rememberWestLogin()
