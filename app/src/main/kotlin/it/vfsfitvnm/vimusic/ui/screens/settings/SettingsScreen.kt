@@ -163,7 +163,7 @@ private fun SettingsOverview(sections: List<String>, hints: List<String>, naviga
         if (accountsVisible && WestSync.available && !WestSync.connected) {
             SettingsGroup("WEST account") {
                 SettingsEntry("Continue with Google",
-                    "Sync your music library", onClick = login)
+                    "Automatically sync your library and listening history", onClick = login)
             }
         }
         if (accountsVisible || togetherVisible) SettingsGroup("") {

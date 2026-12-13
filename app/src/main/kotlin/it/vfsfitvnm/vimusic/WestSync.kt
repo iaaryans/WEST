@@ -123,11 +123,11 @@ internal object WestSync {
                                 retryDriveAfter = now + 900000L
                                 tryDrive { GoogleLibrary(context).backup() }
                             }
-                            if (settings.getBoolean(InsightsSync.ENABLED,false)) {
+                            if (InsightsSync.enabled(settings)) {
                                 insightsStatus = if (context.preferences.getBoolean(InsightsSync.PRIVATE,false)) "Paused for incognito" else try {
                                     val done = InsightsSync.sync(settings,context.preferences,owner) { body ->
                                         ensureActive()
-                                        check(settings.getBoolean(InsightsSync.ENABLED,false) && !context.preferences.getBoolean(InsightsSync.PRIVATE,false))
+                                        check(InsightsSync.canTransfer(settings, context.preferences))
                                         val req = Request.Builder().url(URL.substringBeforeLast("/") + "/insights")
                                             .header("Authorization","Bearer $token")
                                             .post(body.toString().toRequestBody("application/json".toMediaType())).build()

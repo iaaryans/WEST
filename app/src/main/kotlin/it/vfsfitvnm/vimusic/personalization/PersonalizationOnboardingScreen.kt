@@ -109,7 +109,7 @@ internal fun PersonalizationOnboardingScreen(onFinished: () -> Unit) {
                             verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                             Image(painterResource(R.drawable.sync), null, Modifier.size(23.dp),
                                 colorFilter = ColorFilter.tint(Color.White))
-                            BasicText("Sync your library across phones", style = typography.s.semiBold.copy(color = Color.White))
+                            BasicText("Auto-sync your library and listening history", style = typography.s.semiBold.copy(color = Color.White))
                         }
                     } else {
                         BasicText("Choose a name for your station and listening sessions.",

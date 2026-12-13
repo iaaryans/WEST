@@ -55,7 +55,7 @@ internal fun CloudAccount() {
         onClick = { if (WestSync.connected) expanded = !expanded else login() })
     if (!WestSync.connected) return
     val settings = WestSync.prefs(context)
-    var enabled by remember(settings) { mutableStateOf(settings.getBoolean(InsightsSync.ENABLED, false)) }
+    var enabled by remember(settings) { mutableStateOf(InsightsSync.enabled(settings)) }
     SwitchSettingEntry("Sync listening history & Insights",
         if (enabled) WestSync.insightsStatus + " · Turning off stops sync and keeps saved history."
         else "Merge existing and future plays, moods and genres across devices. Private plays are excluded.",

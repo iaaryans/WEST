@@ -14,6 +14,12 @@ import org.json.JSONObject
 internal object InsightsSync {
     const val ENABLED = "insightsSync.v1"
     const val PRIVATE = "privateListening"
+    // No saved value means automatic sync. Preserve an explicit per-profile opt-out.
+    fun enabled(state: SharedPreferences): Boolean = state.getBoolean(ENABLED, true)
+
+    fun canTransfer(state: SharedPreferences, prefs: SharedPreferences): Boolean =
+        enabled(state) && !prefs.getBoolean(PRIVATE, false)
+
     private const val PAGE = 30
 
     private fun credits(db: SupportSQLiteDatabase, song: String, artists: Boolean): JSONArray {
@@ -64,7 +70,7 @@ internal object InsightsSync {
         val room = DatabaseInitializer.Instance
         val db = room.openHelper.writableDatabase
         repeat(12) {
-            if (!state.getBoolean(ENABLED, false) || prefs.getBoolean(PRIVATE, false)) return false
+            if (!canTransfer(state, prefs)) return false
             val after = state.getLong("insights.pull", 0)
             var sent = state.getLong("insights.push", 0)
             val batch = JSONArray()
@@ -86,7 +92,7 @@ internal object InsightsSync {
             val body = JSONObject().put("owner", owner).put("after", after).put("plays", batch)
             if (baseline != local && (baseline != null || moods.isNotEmpty())) body.put("moods", JSONArray(moods))
             val result = post(body)
-            if (!state.getBoolean(ENABLED,false) || prefs.getBoolean(PRIVATE,false)) return false
+            if (!canTransfer(state, prefs)) return false
             val rows = result.getJSONArray("rows")
             var last = after
             room.runInTransaction(Runnable {
