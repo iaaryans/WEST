@@ -5,6 +5,7 @@ import it.vfsfitvnm.vimusic.ui.components.themed.browsePageColor
 import it.vfsfitvnm.vimusic.ui.styling.glassSurface
 
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.border
 import it.vfsfitvnm.vimusic.WestSync
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.window.Popup
@@ -660,30 +661,62 @@ private fun WestHomeActions(onSettings: () -> Unit, onInsights: () -> Unit) {
             contentDescription="Profile", contentScale=ContentScale.Crop,
             modifier=Modifier.size(40.dp).clip(androidx.compose.foundation.shape.CircleShape))
     }
-    if (open) androidx.compose.ui.window.Dialog(onDismissRequest={open=false}) {
-        Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(26.dp))
-            .background(palette.background1).padding(18.dp)) {
-            BasicText(name,style=type.l.semiBold,maxLines=1,overflow=TextOverflow.Ellipsis)
-            profile?.email?.let { email ->
-                BasicText(email, style=type.xs.secondary,maxLines=1,overflow=TextOverflow.Ellipsis)
-            }
-            Spacer(Modifier.height(12.dp))
-            val actions = mutableListOf<Pair<String,()->Unit>>()
-            if (it.vfsfitvnm.vimusic.BuildConfig.APPLICATION_ID.endsWith(".winter2026")) {
-                if (connected) {
-                    actions.add("Switch or add account" to {
-                        WestSync.client(context).signOut().addOnSuccessListener { login() }
-                        Unit
-                    })
-                    actions.add("Sign out" to { WestSync.disconnect(context) })
-                } else actions.add("Continue with Google" to login)
-            }
-            actions.add("Listening Insights" to onInsights)
-            actions.add("Settings" to onSettings)
-            actions.forEach { (label, action) ->
-                BasicText(label,style=type.s,modifier=Modifier.fillMaxWidth()
-                    .clickable { open=false; action() }.padding(vertical=14.dp))
+    if (open) androidx.compose.ui.window.Dialog(
+        onDismissRequest = { open = false },
+        properties = androidx.compose.ui.window.DialogProperties(usePlatformDefaultWidth = false)
+    ) {
+        val panelShape = RoundedCornerShape(24.dp)
+        Box(Modifier.fillMaxSize()) {
+            Box(Modifier.matchParentSize().clickable(onClickLabel = "Close account menu") { open = false })
+            Column(Modifier.align(Alignment.TopCenter).padding(top = 25.dp, start = 18.dp, end = 18.dp)
+                .widthIn(max = 420.dp).fillMaxWidth().clip(panelShape)
+                .background(Brush.verticalGradient(listOf(palette.background1, palette.background2)))
+                .border(1.dp, palette.text.copy(alpha = .12f), panelShape).padding(horizontal = 18.dp, vertical = 14.dp)) {
+                BasicText("Switch account", style = type.l.semiBold, modifier = Modifier.padding(bottom = 8.dp))
+                Row(Modifier.fillMaxWidth().heightIn(min = 60.dp),
+                    verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                    Box(Modifier.size(38.dp).clip(androidx.compose.foundation.shape.CircleShape)
+                        .background(palette.accent.copy(alpha = .18f)), contentAlignment = Alignment.Center) {
+                        BasicText(name.take(1).uppercase(), style = type.s.semiBold)
+                        profile?.photoUrl?.let { photo ->
+                            coil.compose.AsyncImage(model = photo, contentDescription = null,
+                                modifier = Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
+                        }
+                    }
+                    Column(Modifier.weight(1f)) {
+                        BasicText(name, style = type.s.semiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        BasicText(profile?.email ?: "Guest", style = type.xs.secondary, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    }
+                    if (connected) Image(painterResource(R.drawable.checkmark), "Active account",
+                        Modifier.size(19.dp), colorFilter = androidx.compose.ui.graphics.ColorFilter.tint(palette.accent))
+                }
+                Spacer(Modifier.height(8.dp))
+                if (it.vfsfitvnm.vimusic.BuildConfig.APPLICATION_ID.endsWith(".winter2026")) {
+                    AccountMenuRow(if (connected) "Add or switch account" else "Continue with Google", R.drawable.add) {
+                        open = false
+                        if (connected) WestSync.client(context).signOut().addOnSuccessListener { login() }
+                        else login()
+                    }
+                    if (connected) AccountMenuRow("Sign out", R.drawable.close) {
+                        open = false
+                        WestSync.disconnect(context)
+                    }
+                }
+                AccountMenuRow("Listening Insights", R.drawable.west_insights) { open = false; onInsights() }
+                AccountMenuRow("Settings", R.drawable.gear) { open = false; onSettings() }
             }
         }
+    }
+}
+
+@Composable
+private fun AccountMenuRow(label: String, icon: Int, action: () -> Unit) {
+    val (palette, type) = LocalAppearance.current
+    Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp))
+        .clickable(onClick = action).heightIn(min = 48.dp).padding(horizontal = 4.dp),
+        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(16.dp)) {
+        Image(painterResource(icon), null, Modifier.size(21.dp),
+            colorFilter = androidx.compose.ui.graphics.ColorFilter.tint(palette.text))
+        BasicText(label, style = type.s)
     }
 }
