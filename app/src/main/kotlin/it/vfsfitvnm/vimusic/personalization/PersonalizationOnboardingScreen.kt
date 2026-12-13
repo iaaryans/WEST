@@ -5,7 +5,6 @@ package it.vfsfitvnm.vimusic.personalization
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
-import it.vfsfitvnm.vimusic.ui.screens.settings.westSyncNotice
 import androidx.compose.foundation.border
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -36,7 +35,6 @@ import it.vfsfitvnm.vimusic.ui.performance.SmoothArtwork
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
-import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -142,8 +140,6 @@ internal fun PersonalizationOnboardingScreen(onFinished: () -> Unit) {
                     BasicText(if (signIn) "Continue with Google" else "Next",style=typography.s.semiBold.copy(color=Color.Black))
                 }
                 if (signIn) {
-                    BasicText(westSyncNotice, modifier = Modifier.fillMaxWidth().padding(top = 12.dp),
-                        style = typography.xs.copy(color = Color.White.copy(alpha = .8f), textAlign = TextAlign.Center, lineHeight = 17.sp))
                     BasicText("Continue as guest",style=typography.s.copy(color=Color.White),
                         modifier=Modifier.align(Alignment.CenterHorizontally).clickable { finish(false) }.padding(16.dp))
                 }
