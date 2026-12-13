@@ -30,6 +30,7 @@ android {
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         versionCode = 48
         versionName = "0.5.32"
+        manifestPlaceholders["launcherName"] = "WEST"
         buildConfigField("String", "WEST_CLOUD_CLIENT", "\"$cloudClient\"")
         buildConfigField("String", "WEST_CLOUD_ORIGIN", "\"$cloudOrigin\"")
         buildConfigField("String", "WEST_TOGETHER_V2_URL", "\"$togetherV2Origin\"")
@@ -66,6 +67,7 @@ android {
     buildTypes {
         debug {
             val preview = project.hasProperty("westPreview")
+            manifestPlaceholders["launcherName"] = if (preview) "WEST TEST" else "WEST Debug"
             if (preview && project.hasProperty("westCompact")) {
                 isDebuggable = false
                 isMinifyEnabled = true
