@@ -22,8 +22,8 @@ android {
         minSdk = 21
         targetSdk = 34
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
-        versionCode = 47
-        versionName = "0.5.31"
+        versionCode = 48
+        versionName = "0.5.32"
         buildConfigField("String", "WEST_TOGETHER_V2_URL", "\"$togetherV2Origin\"")
         buildConfigField("String", "WEST_GATEWAY_URL", "\"$westGateway\"")
     }

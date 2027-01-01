@@ -62,6 +62,18 @@ object Innertube {
 
     var cachedVisitorData: String? = "Cgt4VUtYTFhDclJQZyjMjevVBjIKCgJJThIEGgAg"
 
+    /**
+     * Optional OAuth token provider used as a last-resort playback fallback.
+     *
+     * YouTube increasingly answers unauthenticated player requests with
+     * LOGIN_REQUIRED ("confirm you're not a bot"). When every anonymous client
+     * fails, the player resolver can retry with a signed-in request built on
+     * top of this token. The app wires this to the signed-in Google account
+     * (see PlayerService); it stays null for guests, who keep the anonymous
+     * resolver chain only.
+     */
+    var authTokenProvider: (suspend () -> String?)? = null
+
     suspend fun getOrFetchVisitorData(forceRefresh: Boolean = false): String? {
         if (!forceRefresh && cachedVisitorData != null) {
             return cachedVisitorData
@@ -218,7 +230,7 @@ object Innertube {
         val songs: List<SongItem>? = null,
         val playlists: List<PlaylistItem>? = null,
         val albums: List<AlbumItem>? = null,
-        val artists: List<ArtistItem>? = null,
+        val artists: List<ArtistItem>?,
     )
 
     data class ItemsPage<T : Item>(

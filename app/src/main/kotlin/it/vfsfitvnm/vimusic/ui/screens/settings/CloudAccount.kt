@@ -27,7 +27,9 @@ internal fun rememberWestLogin(onSuccess: () -> Unit = {}): () -> Unit {
 
 @Composable
 internal fun CloudAccount() {
-    if (!BuildConfig.APPLICATION_ID.endsWith(".winter2026")) return
+    // Sign-in stays visible in preview and release builds so the signed-in
+    // playback fallback can resolve videos YouTube restricts for guests.
+    if (!BuildConfig.APPLICATION_ID.endsWith(".winter2026") && BuildConfig.BUILD_TYPE != "release") return
     val context = LocalContext.current
     var expanded by rememberSaveable { mutableStateOf(false) }
     val login = rememberWestLogin()

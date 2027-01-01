@@ -10,6 +10,9 @@ import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
+import com.google.android.gms.auth.GoogleAuthUtil
+import com.google.android.gms.auth.UserRecoverableAuthException
+import com.google.android.gms.auth.api.signin.GoogleSignIn
 import android.content.SharedPreferences
 import android.content.res.Configuration
 import android.database.SQLException
@@ -323,6 +326,31 @@ class PlayerService : InvincibleService(), Player.Listener, PlaybackStatsListene
 
         maybeRestorePlayerQueue()
         maybeResumePlaybackWhenDeviceConnected()
+
+        // Signed-in playback fallback: YouTube increasingly answers anonymous
+        // player requests with LOGIN_REQUIRED ("confirm you're not a bot").
+        // When every anonymous client fails, the stream resolver retries with
+        // an OAuth token from the account signed in under Settings > WEST
+        // account. Guests keep the anonymous chain only.
+        Innertube.authTokenProvider = provider@{
+            val account = GoogleSignIn.getLastSignedInAccount(this) ?: return@provider null
+            val googleAccount = account.account ?: return@provider null
+            withContext(Dispatchers.IO) {
+                try {
+                    GoogleAuthUtil.getToken(
+                        this@PlayerService,
+                        googleAccount,
+                        "oauth2:https://www.googleapis.com/auth/youtube"
+                    )
+                } catch (e: UserRecoverableAuthException) {
+                    notifyConsentRequired(e.intent)
+                    null
+                } catch (e: Exception) {
+                    println("[PlayerService] Auth token unavailable: $e")
+                    null
+                }
+            }
+        }
         coroutineScope.launch(Dispatchers.Main) {
             it.vfsfitvnm.vimusic.together.WestTogether.room
                 .map { it.code.isNotBlank() }.distinctUntilChanged().collectLatest { inParty ->
@@ -458,6 +486,34 @@ class PlayerService : InvincibleService(), Player.Listener, PlaybackStatsListene
 
         if (reason == Player.MEDIA_ITEM_TRANSITION_REASON_AUTO || reason == Player.MEDIA_ITEM_TRANSITION_REASON_SEEK) {
             updateMediaSessionQueue(player.currentTimeline)
+        }
+    }
+
+    // One automatic re-prepare per song within this window; prevents retry
+    // loops for songs that are genuinely unavailable while still recovering
+    // from expired stream URLs and transient resolver failures.
+    private val recoveryAttempts = HashMap<String, Long>()
+
+    override fun onPlayerError(error: PlaybackException) {
+        val mediaId = player.currentMediaItem?.mediaId ?: return
+        // Party playback has its own recovery path in WestTogether.
+        if (it.vfsfitvnm.vimusic.together.WestTogether.active) return
+
+        val now = System.currentTimeMillis()
+        recoveryAttempts[mediaId]?.let { last ->
+            if (now - last < 30_000L) return
+        }
+        if (recoveryAttempts.size > 16) recoveryAttempts.clear()
+        recoveryAttempts[mediaId] = now
+
+        // Most common cause: an expired or invalid stream URL, or a resolver
+        // hiccup. A re-prepare re-runs stream resolution, which now walks the
+        // full client chain (and the signed-in fallback) for a fresh URL.
+        android.util.Log.i("PlayerService", "Attempting playback recovery for $mediaId after ${error.errorCodeName}")
+        coroutineScope.launch(Dispatchers.Main) {
+            if (destroyed || player.currentMediaItem?.mediaId != mediaId) return@launch
+            player.prepare()
+            if (player.playWhenReady) player.play()
         }
     }
 
@@ -991,6 +1047,34 @@ class PlayerService : InvincibleService(), Player.Listener, PlaybackStatsListene
         return builder.build()
     }
 
+    /**
+     * First-time YouTube playback consent needs one user tap. Surface the
+     * Google consent screen as a notification instead of failing silently.
+     */
+    private fun notifyConsentRequired(intent: Intent?) {
+        if (intent == null || destroyed) return
+        val pendingIntent = PendingIntent.getActivity(
+            this,
+            AuthNotificationId,
+            intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
+            PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT
+        )
+        // The channel-based builder needs Android 8; mirror notification().
+        val builder = if (isAtLeastAndroid8) {
+            Notification.Builder(applicationContext, NotificationChannelId)
+        } else {
+            Notification.Builder(applicationContext)
+        }
+        val notice = builder
+            .setContentTitle("Finish Google sign-in")
+            .setContentText("Tap once so WEST can play restricted songs with your account")
+            .setSmallIcon(R.drawable.alert_circle)
+            .setContentIntent(pendingIntent)
+            .setAutoCancel(true)
+            .build()
+        notificationManager?.notify(AuthNotificationId, notice)
+    }
+
     private fun createNotificationChannel() {
         notificationManager = getSystemService()
 
@@ -1059,7 +1143,24 @@ class PlayerService : InvincibleService(), Player.Listener, PlaybackStatsListene
 
     private fun createDataSourceFactory(): DataSource.Factory {
         val chunkLength = 512 * 1024L * 4
-        val ringBuffer = RingBuffer<Pair<String, Uri>?>(2) { null }
+        val ringBuffer = RingBuffer<Triple<String, Uri, Long>?>(2) { null }
+
+        // googlevideo URLs embed their own expiry (expire=<unix seconds>).
+        // Handing an expired URL back from the ring buffer would fail every
+        // retry of the same song, so only serve entries that are still valid
+        // with a five minute safety margin.
+        fun cachedStreamUrl(videoId: String): Uri? {
+            for (index in 0 until ringBuffer.size) {
+                val entry = ringBuffer.getOrNull(index) ?: continue
+                if (entry.first == videoId && entry.third > System.currentTimeMillis() + 300_000L) {
+                    return entry.second
+                }
+            }
+            return null
+        }
+
+        fun streamUrlExpiry(url: String): Long =
+            Regex("[?&]expire=(\\d+)").find(url)?.groupValues?.get(1)?.toLongOrNull()?.times(1000L) ?: 0L
 
         return ResolvingDataSource.Factory(createCacheDataSource()) { dataSpec ->
             val videoId = dataSpec.key ?: error("A key must be set")
@@ -1073,10 +1174,10 @@ class PlayerService : InvincibleService(), Player.Listener, PlaybackStatsListene
             } else if (cachedBytes >= chunkLength) {
                 dataSpec
             } else {
-                when (videoId) {
-                    ringBuffer.getOrNull(0)?.first -> dataSpec.withUri(ringBuffer.getOrNull(0)!!.second)
-                    ringBuffer.getOrNull(1)?.first -> dataSpec.withUri(ringBuffer.getOrNull(1)!!.second)
-                    else -> {
+                val cachedUrl = cachedStreamUrl(videoId)
+                if (cachedUrl != null) {
+                    dataSpec.withUri(cachedUrl)
+                } else {
                         val urlResult = runBlocking(Dispatchers.IO) {
                             Innertube.player(PlayerBody(videoId = videoId))
                         }?.mapCatching { body ->
@@ -1143,7 +1244,7 @@ class PlayerService : InvincibleService(), Player.Listener, PlaybackStatsListene
                         }
 
                         urlResult?.getOrThrow()?.let { url ->
-                            ringBuffer.append(videoId to url.toUri())
+                            ringBuffer.append(Triple(videoId, url.toUri(), streamUrlExpiry(url)))
                             dataSpec.withUri(url.toUri())
                                 .subrange(dataSpec.uriPositionOffset, chunkLength)
                         } ?: throw PlaybackException(
@@ -1151,7 +1252,6 @@ class PlayerService : InvincibleService(), Player.Listener, PlaybackStatsListene
                             urlResult?.exceptionOrNull(),
                             PlaybackException.ERROR_CODE_REMOTE_ERROR
                         )
-                    }
                 }
             }
         }
@@ -1450,5 +1550,7 @@ class PlayerService : InvincibleService(), Player.Listener, PlaybackStatsListene
 
         const val SleepTimerNotificationId = 1002
         const val SleepTimerNotificationChannelId = "sleep_timer_channel_id"
+
+        const val AuthNotificationId = 1003
     }
 }

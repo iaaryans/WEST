@@ -1,0 +1,2 @@
+Playback fix: songs resolve through a resilient client chain with automatic recovery.
+Sign in with Google from Settings to play videos YouTube restricts for guests.
