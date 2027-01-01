@@ -145,7 +145,7 @@ private val signedInClients = listOf(
 private var preferredClient: ClientSpec? = null
 
 private fun PlayerResponse?.usable(): Boolean =
-    this?.playabilityStatus?.status == "OK" && this?.streamingData?.highestQualityFormat != null
+    this?.playabilityStatus?.status == "OK" && this.streamingData?.highestQualityFormat != null
 
 private fun playerPayload(
     videoId: String,
