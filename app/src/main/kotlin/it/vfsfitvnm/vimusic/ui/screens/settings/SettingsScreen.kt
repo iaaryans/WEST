@@ -125,7 +125,9 @@ private fun SettingsOverview(sections: List<String>, hints: List<String>, naviga
     else null
     var query by rememberSaveable { mutableStateOf("") }
     fun matches(vararg text: String) = query.isBlank() || text.any { it.contains(query.trim(), ignoreCase = true) }
-    val accountsVisible = BuildConfig.APPLICATION_ID.endsWith(".winter2026") &&
+    // Account section stays visible in preview and release builds so the
+    // signed-in playback fallback can resolve restricted videos.
+    val accountsVisible = (BuildConfig.APPLICATION_ID.endsWith(".winter2026") || BuildConfig.BUILD_TYPE == "release") &&
         matches("Account & integrations Google profile login sign in switch sign out", account?.email.orEmpty())
     val togetherVisible = matches("WEST Together", "Listen with friends in a shared session")
     val audio = matches(sections[0], hints[0], "Audio quality, current audio stream, codec, sample rate, bitrate, equalizer, volume, Dolby Atmos, playback, queue")
