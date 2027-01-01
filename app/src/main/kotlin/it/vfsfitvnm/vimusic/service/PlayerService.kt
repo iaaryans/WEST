@@ -1059,7 +1059,13 @@ class PlayerService : InvincibleService(), Player.Listener, PlaybackStatsListene
             intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
             PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT
         )
-        val notice = Notification.Builder(applicationContext, NotificationChannelId)
+        // The channel-based builder needs Android 8; mirror notification().
+        val builder = if (isAtLeastAndroid8) {
+            Notification.Builder(applicationContext, NotificationChannelId)
+        } else {
+            Notification.Builder(applicationContext)
+        }
+        val notice = builder
             .setContentTitle("Finish Google sign-in")
             .setContentText("Tap once so WEST can play restricted songs with your account")
             .setSmallIcon(R.drawable.alert_circle)
